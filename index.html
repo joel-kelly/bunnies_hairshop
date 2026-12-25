@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Bunnies Hair Shop</title>
+<meta name="claude:search" content="A 3D hair salon game for kids. You play a hairdresser bunny who cuts, dyes, curls and braids the hair of animal clients, then shows them a mirror for a star rating and a tip. Bright toy-like salon with a spinning chair and a tray of 18 tools. Has a free cut mode with every tool and a shop mode where tips buy new tools. Also: hairdresser simulator, barber game, animal salon.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="The salon. Drag on hair to use your tool, drag elsewhere to turn the chair."></canvas>
+
+<section id="title" class="screen">
+  <div class="sign">
+    <h1>Bunnies Hair Shop</h1>
+    <p id="loading">Sweeping the floor and warming up the dryer.</p>
+    <div class="modes" hidden>
+      <button id="play-shop" class="big"><b>Open the shop</b><span id="shop-sub">Earn tips, buy new tools</span></button>
+      <button id="play-free" class="big alt"><b>Free cut</b><span>Every tool, no rules</span></button>
+    </div>
+    <div class="furs" hidden><span>Your bunny</span><div id="furs"></div></div>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <div id="ask" class="card">
+    <button id="photo" aria-label="Look at the picture closely" hidden><img alt="The hairstyle your client wants, from the front and the back"></button>
+    <div><b id="who"></b><p id="say"></p></div>
+  </div>
+  <div id="top">
+    <button id="money" class="pill" aria-label="Your money. Open the tool shop."><i class="coin"></i><span id="cash">0</span></button>
+    <button id="mute" class="pill round" aria-label="Sound on or off" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="home" class="pill round" aria-label="Back to the front door"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M6 10v10h12V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="chair" role="group" aria-label="Chair controls">
+    <button data-c="left" aria-label="Turn the chair left"><svg viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1-1 5M4 4v5.5h5.5"/></svg></button>
+    <button data-c="right" aria-label="Turn the chair right"><svg viewBox="0 0 24 24"><path d="M19 9a8 8 0 1 0 1 5M20 4v5.5h-5.5"/></svg></button>
+    <button data-c="up" aria-label="Raise the chair"><svg viewBox="0 0 24 24"><path d="M12 20V5M5.5 11L12 4.5l6.5 6.5"/></svg></button>
+    <button data-c="down" aria-label="Lower the chair"><svg viewBox="0 0 24 24"><path d="M12 4v15M5.5 13l6.5 6.5 6.5-6.5"/></svg></button>
+    <button data-c="tilt" aria-label="Lean the chair back"><svg viewBox="0 0 24 24"><path d="M4 5l5 11h10M9 16l-2 4M17 16l2 4"/></svg></button>
+  </div>
+  <div id="bottom">
+    <div id="acts">
+      <button id="undo" class="pill" disabled>Undo</button>
+      <div id="opts"></div>
+      <button id="done" class="go">Show the mirror</button>
+    </div>
+    <p id="hint" aria-live="polite"></p>
+    <div id="tray" role="toolbar" aria-label="Hairdressing tools"></div>
+  </div>
+</div>
+
+<div id="bubble" class="card" aria-live="polite" hidden></div>
+
+<section id="result" class="sheet" hidden>
+  <div class="card">
+    <div class="shot"><img id="r-photo" alt="Your finished haircut, front and back"></div>
+    <div class="txt">
+      <h2 id="r-name"></h2>
+      <div id="r-stars" role="img"></div>
+      <p id="r-line"></p>
+      <p id="r-tip"><i class="coin"></i><span></span></p>
+      <div class="row"><button id="r-fix" class="pill">Let me fix it</button><button id="r-shop" class="pill">Buy tools</button><button id="r-next" class="go">Next client</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="store" class="sheet" hidden>
+  <div class="card">
+    <header><h2>Tool shop</h2><span class="purse"><i class="coin"></i><span id="s-cash">0</span></span><button id="s-close" class="go">Back to work</button></header>
+    <div id="goods"></div>
+    <button id="reset" class="link">Start the shop over</button>
+  </div>
+</section>
+<section id="zoomed" class="sheet" hidden><div class="card"><img alt="The hairstyle your client wants, front and back"><button class="go">Got it</button></div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script src="js/hair.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/models.js"></script>
+<script src="js/requests.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
