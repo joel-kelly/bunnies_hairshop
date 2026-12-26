@@ -15,6 +15,8 @@ A 3D hairdressing game for the browser. You are a bunny with a pair of scissors;
 | Zoom | Wheel or pinch | |
 | Undo, brush size | Buttons | Z, `[` and `]` |
 
+**Dev mode:** press backtick (`` ` ``) to freeze the game, draw on the picture and leave a note. In the published artifact, notes are saved with a screenshot and the game state in its database (`feedback` collection). Elsewhere, use Copy.
+
 Braid-o-matic: tap for a ponytail, hold to weave a braid, tap a braid to undo it.
 
 ## Running it
@@ -28,5 +30,6 @@ There is no build step. Serve the folder and open it: `python3 -m http.server`. 
 - `js/requests.js`: tool list and prices, starting hair, client requests, picture styles, scoring
 - `js/game.js`: camera, input, what each tool does, client flow, UI
 - `js/audio.js`: synthesised sounds
+- `js/dev.js`: dev mode and feedback notes
 
 To add a request, add a line to `BHS.REQUESTS`. To add a tool, add it to `BHS.TOOLS`, give it a model in `TOOLS3D`, and a case in `useTool`.

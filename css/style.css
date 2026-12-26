@@ -82,3 +82,11 @@ button:disabled{opacity:.45;cursor:default}
 }
 @media(max-height:560px) and (min-width:641px){#tray button{width:60px;height:60px}#chair{grid-template-columns:auto auto}}
 @media(prefers-reduced-motion:reduce){#result .card{animation:none}#tray button{transition:none}}
+
+/* dev mode */
+#dev{position:fixed;inset:0;z-index:50}
+#dev canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;box-shadow:inset 0 0 0 6px var(--sun)}
+#dev form{position:absolute;left:16px;bottom:16px;width:min(380px,calc(100vw - 32px));padding:14px 16px 16px;display:grid;gap:10px}
+#dev h2{font-size:22px}#dev p{font-size:14px;line-height:1.35}
+#dev textarea{font:600 16px/1.4 Nunito,sans-serif;color:var(--ink);background:#fff;border:2px solid #b99aae;border-radius:12px;padding:9px 11px;width:100%;height:92px;resize:vertical;-webkit-user-select:text;user-select:text}
+#dev .pill{background:var(--soft)}

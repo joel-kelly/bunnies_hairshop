@@ -315,11 +315,12 @@ function goHome() {
 }
 
 /* ---------- frame ---------- */
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); view.snap = true; }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); view.snap = true; if (G.frozen) renderer.render(scene, camera); }
 addEventListener('resize', resize);
 const rest = V(), goal = V(); let frame = 0, prev = performance.now();
-function tick(now) {
-  requestAnimationFrame(tick); const dt = Math.min(0.05, (now - prev) / 1000); prev = now; clock += dt; frame++;
+function tick(now) { requestAnimationFrame(tick); if (G.frozen) prev = now; else advance(now); }
+function advance(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now; clock += dt; frame++;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) timers.splice(i, 1)[0].ok();
   for (const t of tweens.slice()) { t.t = Math.min(1, t.t + dt / t.d); t.f(t.t); if (t.t >= 1) { const i = tweens.indexOf(t); if (i >= 0) tweens.splice(i, 1); t.ok(); } }
   if (!$('bubble').hidden && clock > sayT) $('bubble').hidden = true;
@@ -382,5 +383,9 @@ const drawFur = () => { bunny.fur.color.set(save.fur); $('furs').querySelectorAl
 $('furs').querySelectorAll('button').forEach((b, i) => b.onclick = () => { sound.start(); save.fur = FURS[i]; store(); drawFur(); sound.pop(); }); drawFur();
 $('loading').remove(); document.querySelectorAll('.modes,.furs').forEach(e => e.hidden = false);
 requestAnimationFrame(tick);
+// Hooks for dev mode (js/dev.js).
+G.freeze = on => { G.frozen = on; if (on) { endStroke(); fingers.clear(); spin = null; heldBtn = null; keys.clear(); canvas.classList.remove('drag'); sound.loop(''); } sound.pause(on); };
+G.stepFrame = () => { prev = performance.now() - 33; advance(prev + 33); };
+G.redraw = () => renderer.render(scene, camera);
 Object.assign(G, { renderer, ptr, chair, camera, save, serve, reveal, nextClient, chooseTool, turn, view, portrait });
 }

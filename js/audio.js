@@ -10,6 +10,7 @@ S.start = () => {
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch { ctx = null; }
 };
+S.pause = p => { if (ctx) (p ? ctx.suspend() : ctx.resume()).catch(() => {}); };
 S.mute = m => { S.muted = m; if (ctx) out.gain.value = m ? 0 : 0.5; };
 function tone(f, t, d, type = 'sine', g = 0.25, f2) {
   if (!ctx) return; const o = ctx.createOscillator(), a = ctx.createGain(), s = ctx.currentTime + t;
