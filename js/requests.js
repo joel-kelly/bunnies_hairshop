@@ -73,6 +73,7 @@ BHS.REQUESTS = [
   R('top', 'Just a bit off the top, please!', [], 'medium', [G.trim(TOP, 0.35, 0.85, 'Nice and tidy on top!', 'The top still feels long.'), G.keep(SIDE, 'I only wanted the top cut, not the sides!')]),
   R('fringe', 'I keep bumping into things. Can you get this hair out of my eyes?', [], 'shaggy', [{ q: h => 1 - ramp(fringeInEyes(h), 9, 40), ok: 'I can see! Was that lamp always there?', bad: () => 'Hello? It is still dark in here.' }, G.keep(BACK, 'It is so breezy at the back now.')]),
   R('buzz', 'It is boiling outside. Buzz it all off!', [], 'medium', [G.shorterThan(ALL, 0.22, 'Ahh, so cool and breezy!', 'I still feel hot. There is hair left!')]),
+  R('brush', 'Brush cut, please! Short all round, and fuzzy like a hedgehog on top.', [], 'medium', [{ q: h => 1 - ramp(avg(h, i => h.len[i], LOWER), 0.2, 0.6), ok: 'So neat! Go on, feel how fuzzy it is.', bad: () => 'The sides should be much shorter.' }, { q: h => band(avg(h, i => h.len[i], TOP), 0.1, 0.42, 0.3), ok: 'Bristly! I love it.', bad: h => avg(h, i => h.len[i], TOP) > 0.42 ? 'The top is too long to stand up.' : 'I wanted a little fuzz left on top.' }]),
   R('mud', 'I fell in a puddle. Can you wash my hair?', [], 'muddy', [{ q: h => 1 - ramp(avg(h, i => h.dirt[i]), 0.06, 0.8), ok: 'Squeaky clean! I smell like strawberries.', bad: () => 'I think there is still mud in there.' }, G.keep(ALL, 'I wanted a wash, not a chop!')]),
   R('sides', 'Short back and sides, but leave the top long.', [], 'medium', [G.shorterThan(SIDE, 0.38, 'Very smart! Look at those sides.', 'The sides are still a bit bushy.'), G.shorterThan(BACK, 0.42, 'The back feels great.', 'The back still tickles my neck.'), G.keep(TOP, 'Oh no, where did my long top go?')]),
   R('half', 'I have had long hair forever. Chop it to about half!', [], 'long', [G.trim(ALL, 0.36, 0.68, 'So light and swishy!', 'Hmm, it is still very long.')]),
@@ -106,6 +107,7 @@ const clip = (h, type, color, dir) => { let best = 9, at = 0; h.each((i, x, y, z
 BHS.PICTURES = [
   { id: 'bowl', need: [], start: 'shaggy', f: h => h.each((i, x, y, z) => { h.neatComb(i, true); h.frizz[i] = 0; h.len[i] = clamp(0.2 + (y - 0.08) * 0.95 - Math.max(0, z) * 0.12, 0.2, 1.1); }) },
   { id: 'mop', need: [], start: 'medium', f: h => h.each((i, x, y) => { h.len[i] = y > 0.72 ? 0.85 : 0.12; }) },
+  { id: 'brush', need: [], start: 'medium', f: h => h.each((i, x, y) => { h.len[i] = y > 0.6 ? 0.28 : 0.09; }) },
   { id: 'pixie', need: [], start: 'long', f: h => h.each((i, x, y, z) => { h.len[i] = 0.42; }) },
   { id: 'monk', need: [], start: 'medium', f: h => h.each((i, x, y) => { h.len[i] = y > 0.72 ? 0.1 : 0.85; }) },
   { id: 'pigtails', need: ['braider', 'clips'], start: 'long', f: h => { h.addBraid(0.95, 0.3, 0, 1.4, 0.8, 0xff5a8a); h.addBraid(-0.95, 0.3, 0, 1.4, 0.8, 0xff5a8a); clip(h, 'bow', 0xff4f9a, [0.6, 0.7, 0.4]); clip(h, 'bow', 0xff4f9a, [-0.6, 0.7, 0.4]); } },

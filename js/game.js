@@ -48,7 +48,7 @@ class Pool {
     this.m.instanceMatrix.needsUpdate = this.m.instanceColor.needsUpdate = true;
   }
 }
-const clippings = new Pool(new T.CylinderGeometry(0.06, 0.02, 1, 6), 420, { shadow: true }), dots = new Pool(new T.SphereGeometry(1, 12, 9), 260, { roughness: 0.15 }), confetti = new Pool(new T.BoxGeometry(0.13, 0.08, 0.012), 200), hearts = new Pool(BHS.puffy(BHS.heartShape(0.16)), 24);
+const clippings = new Pool(new T.CylinderGeometry(0.03, 0.004, 1, 5), 420, { shadow: true }), dots = new Pool(new T.SphereGeometry(1, 12, 9), 260, { roughness: 0.15 }), confetti = new Pool(new T.BoxGeometry(0.13, 0.08, 0.012), 200), hearts = new Pool(BHS.puffy(BHS.heartShape(0.16)), 24);
 const WHITE = new T.Color(0xffffff), jitter = (p, r) => p.clone().add(V((Math.random() - .5) * r, (Math.random() - .5) * r, (Math.random() - .5) * r));
 
 /* ---------- photos and icons, drawn with the same renderer ---------- */
