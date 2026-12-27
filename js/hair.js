@@ -132,7 +132,7 @@ class Hair {
     this.noise = new Float32Array(1021).map(() => Math.random() * 2 - 1);
     this.rest = new Float32Array(N * P * 3);     // local
     this.p = new Float32Array(N * P * 3);        // world
-    this.v = new Float32Array(N * P * 3);
+    this.v = new Float32Array(N * P * 3); this.was = new Float32Array(N * P * 3);
     this.dirty = new Uint8Array(N).fill(1);
     this.braids = []; this.nextBraid = 1;
     this.acc = []; this.glit = [];
@@ -293,7 +293,7 @@ class Hair {
   initBraid(b) {
     b.base = b.n.map((v, k) => v * HR[k] * 1.1);
     b.w = clamp(0.03 * Math.sqrt(b.mem.length), 0.085, 0.25);
-    b.rest = new Float32Array(BP * 3); b.p = new Float32Array(BP * 3); b.v = new Float32Array(BP * 3);
+    b.rest = new Float32Array(BP * 3); b.p = new Float32Array(BP * 3); b.v = new Float32Array(BP * 3); b.was = new Float32Array(BP * 3);
     const idx = [], nv = 3 * PLY_SEG * PLY_RAD + TUFTS * TUFT_SEG * RAD;
     for (let k = 0; k < 3; k++) tubeIndex(idx, k * PLY_SEG * PLY_RAD, PLY_SEG, PLY_RAD);
     for (let k = 0; k < TUFTS; k++) tubeIndex(idx, 3 * PLY_SEG * PLY_RAD + k * TUFT_SEG * RAD, TUFT_SEG, RAD);
@@ -386,29 +386,59 @@ class Hair {
     const { rest, p, v, N } = this;
     for (const b of this.braids) if (b.dirty) this.braidRest(b);
     for (let i = 0; i < N; i++) if (this.dirty[i]) this.computeRest(i);
-    const sub = dt > 0.02 ? 2 : 1, h = Math.min(dt, 0.04) / sub;
-    let energy = 0;
-    const spring = (rest, p, v, o, t, snap) => {
-      const x = rest[o], y = rest[o + 1], z = rest[o + 2];
-      const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
-      if (snap) { p[o] = wx; p[o + 1] = wy; p[o + 2] = wz; v[o] = v[o + 1] = v[o + 2] = 0; return; }
-      const k = 950 * (1 - t) * (1 - t) + 130, c = 0.62 * Math.sqrt(k);
-      for (let s = 0; s < sub; s++) {
-        let ax = (wx - p[o]) * k - v[o] * c, ay = (wy - p[o + 1]) * k - v[o + 1] * c, az = (wz - p[o + 2]) * k - v[o + 2] * c;
-        if (wind) { const dx = p[o] - wind.x, dy = p[o + 1] - wind.y, dz = p[o + 2] - wind.z, d2 = dx * dx + dy * dy + dz * dz, f = Math.exp(-d2 / (wind.r * wind.r)) * t; if (f > 0.01) { const w = f * (0.65 + 0.5 * Math.sin(wind.t * 31 + o * 0.7)); ax += wind.dx * w - dx * (wind.pull || 0) * f; ay += wind.dy * w - dy * (wind.pull || 0) * f; az += wind.dz * w - dz * (wind.pull || 0) * f; } }
-        v[o] += ax * h; v[o + 1] += ay * h; v[o + 2] += az * h; p[o] += v[o] * h; p[o + 1] += v[o + 1] * h; p[o + 2] += v[o + 2] * h;
+    const sub = dt > 0.02 ? 2 : 1, h = Math.min(dt, 0.04) / sub, W = this._w || (this._w = new Float32Array(P * 3)), U = this._u || (this._u = new Float32Array(P * 3));
+    M5.copy(M).invert(); const q = M5.elements; let energy = 0;
+    // Swing one lock. Each point is pulled partly to its own resting place and
+    // partly to where its parent carries it, so movement travels root to tip.
+    //   was: where the resting points were last frame, so hair is partly carried along with the head.
+    //   stiff: 1 = normal, higher = springier.  follow: 0..1, how much the parent leads.
+    const swing = (rest, p, v, was, off, n, stiff, follow, snap) => {
+      for (let k = 0; k < n; k++) {
+        const o = off + k * 3, x = rest[o], y = rest[o + 1], z = rest[o + 2], j = k * 3;
+        W[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; W[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; W[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (snap || !k) { p[o] = W[j]; p[o + 1] = W[j + 1]; p[o + 2] = W[j + 2]; v[o] = v[o + 1] = v[o + 2] = 0; }
       }
-      energy = Math.max(energy, Math.abs(v[o]) + Math.abs(v[o + 1]) + Math.abs(v[o + 2]), Math.abs(wx - p[o]) * 4 + Math.abs(wy - p[o + 1]) * 4);
+      for (let j = 0; j < n * 3; j++) { U[j] = snap || dt <= 0 ? 0 : clamp((W[j] - was[off + j]) / dt, -5, 5) * 0.55; was[off + j] = W[j]; }
+      if (snap) return;
+      for (let u = 0; u < sub; u++) for (let k = 1; k < n; k++) {
+        const o = off + k * 3, a = o - 3, j = k * 3, t = k / (n - 1), px = p[o], py = p[o + 1], pz = p[o + 2];
+        const dx = W[j] - W[j - 3], dy = W[j + 1] - W[j - 2], dz = W[j + 2] - W[j - 1], f = follow * Math.min(1, t * 3);
+        const K = Math.min(1500, (900 * (1 - t) * (1 - t) + 135) * stiff), c = 1.05 * Math.sqrt(K * (1 - f)), cr = 9 * f;
+        let ax = (lerp(W[j], p[a] + dx, f) - px) * K - (v[o] - U[j]) * c + (v[a] - v[o]) * cr;
+        let ay = (lerp(W[j + 1], p[a + 1] + dy, f) - py) * K - (v[o + 1] - U[j + 1]) * c + (v[a + 1] - v[o + 1]) * cr;
+        let az = (lerp(W[j + 2], p[a + 2] + dz, f) - pz) * K - (v[o + 2] - U[j + 2]) * c + (v[a + 2] - v[o + 2]) * cr;
+        if (wind) {
+          const gx = px - wind.x, gy = py - wind.y, gz = pz - wind.z, g = Math.exp(-(gx * gx + gy * gy + gz * gz) / (wind.r * wind.r)) * Math.min(1, t * 1.6);
+          if (g > 0.01) {
+            const w = g * (0.65 + 0.5 * Math.sin(wind.t * 23 + off * 0.13 + t * 5)), pl = (wind.pull || 0) * g, dr = (wind.drag || 0) * g;
+            ax += wind.dx * w - gx * pl + (wind.vx - v[o]) * dr; ay += wind.dy * w - gy * pl + (wind.vy - v[o + 1]) * dr; az += wind.dz * w - gz * pl + (wind.vz - v[o + 2]) * dr;
+          }
+        }
+        let x = px + (v[o] + ax * h) * h, y = py + (v[o + 1] + ay * h) * h, z = pz + (v[o + 2] + az * h) * h;
+        // hair does not stretch
+        const sx = x - p[a], sy = y - p[a + 1], sz = z - p[a + 2], l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1e-6, m = Math.sqrt(dx * dx + dy * dy + dz * dz) / l;
+        x = p[a] + sx * m; y = p[a + 1] + sy * m; z = p[a + 2] + sz * m;
+        if (k > 1) {   // nor does it swing through the head or shoulders
+          let X = q[0] * x + q[4] * y + q[8] * z + q[12], Y = q[1] * x + q[5] * y + q[9] * z + q[13], Z = q[2] * x + q[6] * y + q[10] * z + q[14], hit = false;
+          const r = Math.sqrt(X * X / (HR[0] * HR[0]) + Y * Y / (HR[1] * HR[1]) + Z * Z / (HR[2] * HR[2])); if (r < 1) { X /= r; Y /= r; Z /= r; hit = true; }
+          const B = Y + 1.85, bd = Math.sqrt(X * X + B * B + Z * Z); if (bd < 1.1) { const g = 1.1 / bd; X *= g; Z *= g; Y = B * g - 1.85; hit = true; }
+          if (hit) { x = e[0] * X + e[4] * Y + e[8] * Z + e[12]; y = e[1] * X + e[5] * Y + e[9] * Z + e[13]; z = e[2] * X + e[6] * Y + e[10] * Z + e[14]; }
+        }
+        v[o] = clamp((x - px) / h, -14, 14); v[o + 1] = clamp((y - py) / h, -14, 14); v[o + 2] = clamp((z - pz) / h, -14, 14); p[o] = x; p[o + 1] = y; p[o + 2] = z;
+        energy = Math.max(energy, Math.abs(v[o]) + Math.abs(v[o + 1]) + Math.abs(v[o + 2]));
+      }
     };
-    for (let i = 0; i < N; i++) for (let k = 0; k < P; k++) spring(rest, p, v, (i * P + k) * 3, k / SEG, snap || k === 0);
+    for (let i = 0; i < N; i++) {   // short or gelled hair is stiff, long hair floppy; no two locks quite alike
+      const inB = this.braidOf[i] >= 0, firm = (0.95 + this.jit[i] * 0.1) * (1 + 0.9 * clamp(0.9 - this.len[i]) + this.lift[i] * 1.6 + (inB ? 3 : 0));
+      swing(rest, p, v, this.was, i * P * 3, P, firm, inB ? 0 : 0.74 - this.lift[i] * 0.3, snap);
+    }
     for (const b of this.braids) {
-      const q = b.n; b.nw = [e[0] * q[0] + e[4] * q[1] + e[8] * q[2], e[1] * q[0] + e[5] * q[1] + e[9] * q[2], e[2] * q[0] + e[6] * q[1] + e[10] * q[2]];
-      for (let k = 0; k < BP; k++) spring(b.rest, b.p, b.v, k * 3, k / (BP - 1), snap || b.fresh || k === 0);
-      b.fresh = false; this.drawBraid(b); b.dirty = false;
+      const n = b.n; b.nw = [e[0] * n[0] + e[4] * n[1] + e[8] * n[2], e[1] * n[0] + e[5] * n[1] + e[9] * n[2], e[2] * n[0] + e[6] * n[1] + e[10] * n[2]];
+      swing(b.rest, b.p, b.v, b.was, 0, BP, 1.1, 0.8, snap || b.fresh); b.fresh = false; this.drawBraid(b); b.dirty = false;
     }
     this.draw(e);
     this.dirty.fill(0);
-    this.awake = energy > 0.02 ? 1 : this.awake - dt * 4;
+    this.awake = energy > 0.05 ? 1 : this.awake - dt * 4;
     this.follow(dt);
   }
   draw(e) {
@@ -500,8 +530,11 @@ class Hair {
     const old = this.len[i], c = this.col, o = i * P * 3; if (Math.abs(L - old) < 1e-4) return;
     const src = c.slice(o, o + P * 3);
     for (let k = 0; k < P; k++) { const f = Math.min(SEG, k * L / old), a = Math.min(SEG - 1, f | 0), t = f - a; for (let e = 0; e < 3; e++) c[o + k * 3 + e] = lerp(src[a * 3 + e], src[a * 3 + 3 + e], t); }
+    // the part that is left stays where it was, then springs
+    for (const arr of [this.p, this.v]) { const q = arr.slice(o, o + P * 3); for (let k = 0; k < P; k++) { const f = Math.min(SEG, k * L / old), a = Math.min(SEG - 1, f | 0), t = f - a; for (let e = 0; e < 3; e++) arr[o + k * 3 + e] = lerp(q[a * 3 + e], q[a * 3 + 3 + e], t); } }
     this.len[i] = L; this.touch(i);
   }
+  kick(i, x, y, z) { for (let k = 2; k < P; k++) { const o = (i * P + k) * 3, t = k / SEG; this.v[o] += x * t; this.v[o + 1] += y * t; this.v[o + 2] += z * t; } this.awake = 1; }
   resizeBraid(b, L) { const f = L / b.len, wl = b.woven * b.len; for (const i of b.mem) this.resize(i, this.len[i] * f); b.len = L; b.woven = Math.min(0.9, wl / L); b.dirty = true; this.awake = 1; }
 
   save() {

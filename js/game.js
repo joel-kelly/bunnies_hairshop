@@ -123,7 +123,7 @@ const col = new T.Color(), tmpV = V();
 function snip(h, i, L) {
   const old = h.len[i]; if (L > old * 0.97) return false; const lost = old - L, k = Math.min(SEG, Math.ceil(L / old * SEG)), o = (i * P + k) * 3;
   if (lost > 0.05 && Math.random() < 0.75) clippings.add({ p: V(h.p[o], h.p[o + 1], h.p[o + 2]), v: V((Math.random() - .5) * 1.4, 0.5 + Math.random(), 0.5 + Math.random() * 0.9), g: 9, drag: 0.8, spin: 5, floor: true, life: 1e6, s: [1, Math.min(0.75, lost), 1], c: new T.Color(h.shade(i, k * 3), h.shade(i, k * 3 + 1), h.shade(i, k * 3 + 2)) });
-  h.resize(i, L); return true;
+  h.resize(i, L); h.kick(i, (Math.random() - .5) * 1.5, 1 + Math.min(1, lost) * 2.2, (Math.random() - .5) * 1.5); return true;
 }
 function changeBraids(pk, f) { for (const [b, ks] of pk.braids) f(b, Math.min(...ks), ks); }
 const toward = (h, a, i, v, k) => { h[a][i] = lerp(h[a][i], v, k); };
@@ -150,7 +150,7 @@ function useTool(dt, first) {
     for (const [i] of pk.locks) wash(i); changeBraids(pk, b => b.mem.forEach(wash)); if (h.glit.length) h.glit = h.glit.filter(q => !pk.locks.has(q.i) || Math.random() > k); h.recolorGlitter(); h.colorDirty = true;
     const L = [...pk.locks]; for (let n = 0; n < 3 && L.length; n++) { const [i, ks] = pickOne(L), o = (i * P + pickOne(ks)) * 3, r = 0.04 + Math.random() * 0.1; dots.add({ p: jitter(V(h.p[o], h.p[o + 1], h.p[o + 2]), 0.12), v: V(0, Math.random() * 0.25 - 0.1, 0.1), g: -0.05, life: 0.8 + Math.random() * 1.4, s: [r, r, r], pop: true, c: Math.random() < 0.8 ? WHITE : new T.Color(0xcdeeff) }); }
   }
-  if (id === 'dryer') { shape(i => { h.wet[i] = Math.max(0, h.wet[i] - dt * 2.2); toward(h, 'fluff', i, 0.55, k * 0.4); }); changeBraids(pk, b => b.mem.forEach(i => { h.wet[i] = 0; h.touch(i); })); h.colorDirty = true; wind = { r: 0.95, d: V(-0.8, 0.45, -0.35).applyQuaternion(camera.quaternion).multiplyScalar(120) }; }
+  if (id === 'dryer') { shape(i => { h.wet[i] = Math.max(0, h.wet[i] - dt * 2.2); toward(h, 'fluff', i, 0.55, k * 0.4); }); changeBraids(pk, b => b.mem.forEach(i => { h.wet[i] = 0; h.touch(i); })); h.colorDirty = true; wind = { r: 0.95, d: V(-0.8, 0.45, -0.35).applyQuaternion(camera.quaternion).multiplyScalar(48) }; }
   if (id === 'curler') shape(i => { toward(h, 'curl', i, 1, k * 0.75); for (const a of ['wet', 'frizz', 'swirl']) toward(h, a, i, 0, k); });
   if (id === 'straightener') { shape(i => { for (const a of ['curl', 'frizz', 'fluff', 'lift', 'swirl', 'wet']) toward(h, a, i, 0, k * 0.75); toward(h, 'shine', i, 1, k); }); h.colorDirty = true; }
   if (id === 'gel') shape(i => { toward(h, 'lift', i, 1, k * 0.8); for (const a of ['wet', 'swirl', 'fluff']) toward(h, a, i, 0, k * 0.5); });
@@ -160,7 +160,7 @@ function useTool(dt, first) {
     changeBraids(pk, (b, m, ks) => { for (const q of ks) for (const i of b.mem) put(i, Math.round(q / (BP - 1) * SEG)); }); h.colorDirty = true; h.awake = 1;
   }
   if (id === 'tonic') { shape(i => h.resize(i, Math.min(2.7, h.len[i] + dt * 1.25))); changeBraids(pk, b => { if (b.len < 2.7) h.resizeBraid(b, b.len + dt); }); }
-  if (id === 'balloon') { shape(i => { toward(h, 'frizz', i, 1, k * 0.8); toward(h, 'lift', i, 0.42, k * 0.5); toward(h, 'swirl', i, 0, k); }); wind = { r: 0.9, d: V(), pull: 190 }; }
+  if (id === 'balloon') { shape(i => { toward(h, 'frizz', i, 1, k * 0.8); toward(h, 'lift', i, 0.42, k * 0.5); toward(h, 'swirl', i, 0, k); }); wind = { r: 0.9, d: V(), pull: 75 }; }
   if (id === 'candy') shape(i => { toward(h, 'fluff', i, 1, k * 0.6); toward(h, 'curl', i, 0.55, k * 0.5); toward(h, 'lift', i, 0.3, k * 0.4); toward(h, 'wet', i, 0, k); toward(h, 'swirl', i, 0, k); });
   if (id === 'swirler') shape(i => { toward(h, 'swirl', i, 1, k * 0.6); for (const a of ['lift', 'wet', 'frizz', 'curl']) toward(h, a, i, 0, k); });
   if (id === 'glitter') { ptr.next -= dt; const all = [...pk.locks], br = [...pk.braids]; while (ptr.next <= 0) { ptr.next += 0.028; if (br.length && Math.random() < 0.6) { const [b, ks] = pickOne(br); h.glit.push({ b: b.id, i: 0, k: pickOne(ks) }); h.recolorGlitter(); } else if (all.length) { const [i, ks] = pickOne(all); h.addGlitter(i, pickOne(ks)); } } if (Math.random() < 0.4) dots.add({ p: jitter(ptr.at, 0.4), v: V(0, -0.6, 0), g: 2, life: 0.6, s: [0.02, 0.02, 0.02], c: new T.Color().setHSL(Math.random(), 1, 0.75) }); }
@@ -177,11 +177,14 @@ function useTool(dt, first) {
       ptr.braid = loose.length ? h.addBraid(x / l, y / l, z / l, [0.45, 0.8, 1.35][G.size], 0, pickOne([0xff5a8a, 0xff7a1a, 0x3b8de0, 0x8a4fd0, 0x4cb84f])) : null; if (ptr.braid) sound.pop(); else say('That hair is too short to braid.', 1.8);
     } else if (ptr.braid && ptr.held > 0.25 && ptr.braid.woven < 0.84) { const b = ptr.braid, w = b.woven; b.woven = Math.min(0.84, w + dt * (0.5 + ptr.drag.length() * 6)); if (Math.floor(w * 11) !== Math.floor(b.woven * 11)) sound.weave(Math.floor(b.woven * 11)); h.awake = 1; }
   }
-  return wind && { x: ptr.at.x, y: ptr.at.y, z: ptr.at.z, r: wind.r, dx: wind.d.x, dy: wind.d.y, dz: wind.d.z, pull: wind.pull || 0, t: clock };
+  return wind && { ...sweepHair(), r: wind.r, dx: wind.d.x, dy: wind.d.y, dz: wind.d.z, pull: wind.pull || 0, t: clock };
 }
 
+// Whatever is passing over the hair drags it along: combs a lot, other tools (or just the mouse) a little.
+const sweepHair = () => ({ x: ptr.at.x, y: ptr.at.y, z: ptr.at.z, r: 0.22 + brush() * 0.9, dx: 0, dy: 0, dz: 0, pull: 0, t: clock, vx: ptr.vel.x, vy: ptr.vel.y, vz: ptr.vel.z, drag: !ptr.down ? 12 : G.tool.id === 'comb' ? 48 : 22 });
+
 /* ---------- pointer: on hair = tool, anywhere else = turn and lift the chair ---------- */
-const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), at: V(), pk: null, inv: new T.Matrix4(), next: 0, held: 0, touch: false }, fingers = new Map(); let spin = null, pinch = 0;
+const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), vel: V(), lx: -1, ly: -1, at: V(), pk: null, inv: new T.Matrix4(), next: 0, held: 0, touch: false }, fingers = new Map(); let spin = null, pinch = 0;
 const ring = document.createElement('div'); ring.style.cssText = 'position:fixed;left:0;top:0;border:3px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1.5px rgba(58,23,48,.5);display:none'; document.body.insertBefore(ring, $('title'));
 const brush = () => { const id = G.tool.id; return id === 'clips' ? 0.16 : id === 'scissors' ? [0.1, 0.18, 0.3][G.size] : BRUSH[G.size]; };
 const lookUnder = () => { ptr.pk = G.phase === 'style' ? G.client.hair.pick(camera, ptr.x, ptr.y, innerWidth, innerHeight, brush(), G.tool.id === 'scissors' ? 0.3 : 0.45) : null; if (ptr.pk && ptr.pk.near) { const n = ptr.pk.near; G.client.hair.anchor(n.b ? { b: n.b.id, k: n.k } : n, ptr.at); } return ptr.pk && ptr.pk.any; };
@@ -346,6 +349,8 @@ function advance(now) {
     if (styling) {
       ptr.inv.copy(M).invert(); if (ptr.x >= 0 && !spin && fingers.size < 2 && !(ptr.touch && !ptr.down)) hot = lookUnder();
       if (ptr.down) { ptr.held += dt; if (hot || ptr.braid) wind = useTool(dt, ptr.first); ptr.first = false; }
+      if (ptr.x >= 0 && ptr.lx >= 0 && dt > 0) { const s = view.d * 2 * tan / innerHeight / dt; tmpV.set((ptr.x - ptr.lx) * s, (ptr.ly - ptr.y) * s, 0).applyQuaternion(camera.quaternion).clampLength(0, 9); ptr.vel.lerp(tmpV, 0.6); } else ptr.vel.set(0, 0, 0);
+      ptr.lx = ptr.x; ptr.ly = ptr.y; if (hot && !wind && ptr.vel.lengthSq() > 0.02) wind = sweepHair();
       const L = ptr.down && hot ? G.tool.loop : ''; sound.loop(L || '');
     } else sound.loop('');
     ptr.drag.set(0, 0, 0);
