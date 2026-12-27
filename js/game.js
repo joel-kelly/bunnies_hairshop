@@ -11,19 +11,35 @@ const freshSave = () => ({ money: 0, owned: TOOLS.filter(t => !t.price).map(t =>
 let save = freshSave(); try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
 
+/* ---------- automatic quality ----------
+   0 is the full look. The game times its own frames and steps down until it is
+   smooth, and only steps back up when there is time to spare. */
+const LEVELS = [
+  { px: 2, strands: 1, mirror: 2, shadow: 2048, every: 1, slow: 24 },
+  { px: 1.5, strands: 0.7, mirror: 4, shadow: 1024, every: 1, slow: 28 },
+  { px: 1, strands: 0.5, mirror: 0, shadow: 1024, every: 2, slow: 36 },
+  { px: 1, strands: 0.36, mirror: 0, shadow: 512, every: 3, slow: 36, lean: true },
+  { px: 0.75, strands: 0.25, mirror: 0, shadow: 0, every: 0, slow: 1e9, lean: true }
+], QKEY = 'bunnies-hair-shop-speed';
+const Q = { level: 0, bad: -1, locked: false, ms: 0, times: [], skip: 1500, fast: 0 };
+try { const s = JSON.parse(localStorage.getItem(QKEY)); if (s && s.w === innerWidth && Date.now() - s.at < 7 * 864e5) { Q.level = clamp(s.level | 0, 0, 4); Q.bad = s.bad; Q.known = true; } } catch { }
+function startLevel() { return Q.level; }
+const keepSpeed = () => { try { localStorage.setItem(QKEY, JSON.stringify({ level: Q.level, bad: Q.bad, w: innerWidth, at: Date.now() })); } catch { } };
+
 /* ---------- stage ---------- */
 const canvas = $('view'); let renderer;
-try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+try { renderer = new T.WebGLRenderer({ canvas, antialias: startLevel() < 3, powerPreference: 'high-performance' }); }
 catch (e) { $('loading').textContent = 'This game needs 3D graphics (WebGL), and this browser has them turned off. Try another browser or device.'; throw e; }
-const PR = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(PR);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+// A Raspberry Pi's graphics chip starts low, so its first minute isn't a slideshow.
+if (!Q.known) { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); if (/V3D|VideoCore|Broadcom/i.test(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) Q.level = 3; }
+let PR = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(); scene.background = new T.Color(0x2f8f8a);
 const light = (s, shadow) => {
   s.add(new T.HemisphereLight(0xfff6ea, 0xe8a890, 2.3)); const d = new T.DirectionalLight(0xfff0d8, 1.9); d.position.set(5, 10, 8); d.target.position.set(0, 2.5, 0); s.add(d, d.target);
   if (shadow) { d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -6, right: 6, top: 7, bottom: -5, near: 1, far: 26 }); d.shadow.bias = -0.0006; d.shadow.normalBias = 0.035; }
-  const r = new T.DirectionalLight(0xbfe8ff, 0.6); r.position.set(-6, 5, -5); s.add(r);
+  const r = new T.DirectionalLight(0xbfe8ff, 0.6); r.position.set(-6, 5, -5); s.add(r); return { sun: d, rim: r };
 };
-light(scene, true);
+const lights = light(scene, true);
 const camera = new T.PerspectiveCamera(36, 1, 0.5, 60);
 BHS.makeSalon(scene); const standMirror = BHS.makeStandMirror(scene), chair = BHS.makeChair(scene);
 const bunny = BHS.makeBunny(save.fur); scene.add(bunny.root, bunny.arm);
@@ -318,12 +334,27 @@ function goHome() {
 }
 
 /* ---------- frame ---------- */
+function setQuality(level) {
+  const L = LEVELS[Q.level = clamp(level, 0, 4)], sh = lights.sun.shadow; PR = Math.min(devicePixelRatio || 1, L.px); renderer.setPixelRatio(PR);
+  lights.sun.castShadow = !!L.shadow; lights.rim.visible = !L.lean; if (L.shadow && sh.mapSize.x !== L.shadow) { sh.mapSize.set(L.shadow, L.shadow); if (sh.map) { sh.map.dispose(); sh.map = null; } } renderer.shadowMap.needsUpdate = true;
+  BHS.hairDetail = { share: L.strands, coarse: !!L.lean }; if (G.client) G.client.hair.setDetail(BHS.hairDetail);
+  Q.times = []; Q.skip = 700; Q.fast = 0; resize();
+}
+function watchSpeed(ms) {   // ms: real time since the last frame
+  if (ms > 700) { Q.times = []; Q.skip = 700; return; }   // tab was hidden
+  if ((Q.skip -= ms) > 0) return; Q.times.push(ms);
+  if (Q.times.length < 12 || Q.times.reduce((a, b) => a + b) < 1500) return;
+  Q.ms = Q.times.sort((a, b) => a - b)[Q.times.length >> 1]; Q.times = []; if (Q.locked) return;   // the median ignores one-off hiccups
+  if (Q.ms > LEVELS[Q.level].slow) { Q.bad = Q.level; setQuality(Q.level + (Q.ms > 75 ? 2 : 1)); keepSpeed(); }
+  else if (Q.ms < 18 && Q.level - 1 > Q.bad) { if (++Q.fast >= 6) { setQuality(Q.level - 1); keepSpeed(); } }
+  else { Q.fast = 0; }
+}
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); view.snap = true; if (G.frozen) renderer.render(scene, camera); }
 addEventListener('resize', resize);
 const rest = V(), goal = V(); let frame = 0, prev = performance.now();
-function tick(now) { requestAnimationFrame(tick); if (G.frozen) prev = now; else advance(now); }
+function tick(now) { requestAnimationFrame(tick); if (G.frozen) { prev = now; Q.skip = 700; } else { watchSpeed(now - prev); advance(now); } }
 function advance(now) {
-  const dt = Math.min(0.05, (now - prev) / 1000); prev = now; clock += dt; frame++;
+  const dt = Math.min(0.1, (now - prev) / 1000); prev = now; clock += dt; frame++;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) timers.splice(i, 1)[0].ok();
   for (const t of tweens.slice()) { t.t = Math.min(1, t.t + dt / t.d); t.f(t.t); if (t.t >= 1) { const i = tweens.indexOf(t); if (i >= 0) tweens.splice(i, 1); t.ok(); } }
   if (!$('bubble').hidden && clock > sayT) $('bubble').hidden = true;
@@ -378,11 +409,12 @@ function advance(now) {
   canvas.classList.toggle('tool', !!hot);
   for (const p of [clippings, dots, confetti, hearts]) p.tick(dt);
 
-  if (handMirror.visible && c) { handMirror.visible = false; const f = V(0.15, 0.1, 4.6).applyMatrix4(c.head.matrixWorld); mirrorCam.position.copy(f); mirrorCam.lookAt(c.head.getWorldPosition(tmpV)); const s = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = s; handMirror.visible = true; }
-  standMirror.g.visible = wide && innerWidth > 820 && !title; if (standMirror.g.visible && (frame % 2 || G.phase !== 'style')) { standMirror.render(renderer, scene, camera); }
+  if (handMirror.visible && c && (Q.level < 3 || frame % 3 === 0)) { handMirror.visible = false; const f = V(0.15, 0.1, 4.6).applyMatrix4(c.head.matrixWorld); mirrorCam.position.copy(f); mirrorCam.lookAt(c.head.getWorldPosition(tmpV)); const s = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = s; handMirror.visible = true; }
+  standMirror.g.visible = wide && innerWidth > 820 && !title && LEVELS[Q.level].mirror > 0; if (standMirror.g.visible && (frame % LEVELS[Q.level].mirror === 1 || (Q.level === 0 && G.phase !== 'style'))) { standMirror.render(renderer, scene, camera); }
+  const ev = LEVELS[Q.level].every; if (ev && frame % ev === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
-resize(); buildIcons(); goHome();
+setQuality(Q.level); buildIcons(); goHome();
 $('furs').innerHTML = FURS.map((f, i) => `<button aria-label="${['White', 'Caramel', 'Grey', 'Pink', 'Cocoa'][i]} fur" style="background:#${f.toString(16).padStart(6, '0')}"></button>`).join('');
 const drawFur = () => { bunny.fur.color.set(save.fur); $('furs').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', FURS[i] === save.fur)); };
 $('furs').querySelectorAll('button').forEach((b, i) => b.onclick = () => { sound.start(); save.fur = FURS[i]; store(); drawFur(); sound.pop(); }); drawFur();
@@ -392,5 +424,6 @@ requestAnimationFrame(tick);
 G.freeze = on => { G.frozen = on; if (on) { endStroke(); fingers.clear(); spin = null; heldBtn = null; keys.clear(); canvas.classList.remove('drag'); sound.loop(''); } sound.pause(on); };
 G.stepFrame = () => { prev = performance.now() - 33; advance(prev + 33); };
 G.redraw = () => renderer.render(scene, camera);
+G.speed = Q; G.setQuality = (level, locked) => { Q.locked = locked; setQuality(level); };
 Object.assign(G, { renderer, ptr, chair, camera, save, serve, reveal, nextClient, chooseTool, turn, view, portrait });
 }

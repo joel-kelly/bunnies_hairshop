@@ -71,7 +71,7 @@ function strandMaterial(u) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = `attribute vec4 strand;attribute vec2 rnd;uniform sampler2D tPos,tNor,tCol;uniform mat4 toHead,fromHead;varying vec3 vC,vT,vW,vO;varying float vSh;
+    s.vertexShader = `attribute vec4 strand;attribute vec2 rnd;uniform sampler2D tPos,tNor,tCol;uniform mat4 toHead,fromHead;uniform float thick;varying vec3 vC,vT,vW,vO;varying float vSh;
 vec4 at(sampler2D s,float k){float a=floor(min(k,${SEG - 1}.));int r=int(strand.x+.5);return mix(texelFetch(s,ivec2(int(a),r),0),texelFetch(s,ivec2(int(a)+1,r),0),k-a);}
 vec3 pt(int k){return texelFetch(tPos,ivec2(clamp(k,0,${SEG}),int(strand.x+.5)),0).xyz;}
 vec3 curveAt(float k,out vec3 T){float a=floor(min(k,${SEG - 1}.)),t=k-a;int i=int(a);vec3 p0=pt(i-1),p1=pt(i),p2=pt(i+1),p3=pt(i+2);vec3 c1=p2-p0,c2=2.*p0-5.*p1+4.*p2-p3,c3=3.*p1-p0-3.*p2+p3;T=c1+2.*c2*t+3.*c3*t*t;return .5*(2.*p1+c1*t+c2*t*t+c3*t*t*t);}
@@ -90,10 +90,10 @@ vec3 mass=normalize(W-(fromHead*vec4(0.,-.25,0.,1.)).xyz);
 vec3 clump=e1*strand.y+e2*strand.z;
 vec3 O=normalize(mass+clump*.4);O=normalize(O-T*dot(O,T)*.55);
 vec3 toCam=normalize(cameraPosition-W),side=cross(T,toCam);float sl=length(side);side=sl>1e-3?side/sl:e1;
-float width=mix(.0105,.0135,rnd.y)*(1.+.25*step(L,.25))*(1.-.75*smoothstep(.72,1.,position.y));
+float width=thick*mix(.0105,.0135,rnd.y)*(1.+.25*step(L,.25))*(1.-.75*smoothstep(.72,1.,position.y));
 W+=side*position.x*width;
 vec3 objectNormal=normalize(O+side*position.x*.35);
-vC=at(tCol,k).rgb*(.86+.28*strand.w)*mix(.8,1.06,smoothstep(-.8,.8,dot(clump,mass)));vSh=at(tCol,k).a;vT=T;vW=W;vO=O;`)
+vec4 CC=at(tCol,k);vC=CC.rgb*(.86+.28*strand.w)*mix(.8,1.06,smoothstep(-.8,.8,dot(clump,mass)));vSh=CC.a;vT=T;vW=W;vO=O;`)
       .replace('#include <begin_vertex>', 'vec3 transformed=W;');
     s.fragmentShader = 'varying vec3 vC,vT,vW,vO;varying float vSh;\n' + s.fragmentShader
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
@@ -174,15 +174,23 @@ class Hair {
   buildStrands() {
     const { N } = this, tex = () => { const t = new THREE.DataTexture(new Float32Array(N * P * 4), P, N, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
     this.tex = { pos: tex(), nor: tex(), col: tex() };
-    const g = new THREE.InstancedBufferGeometry(), v = [], idx = [];
-    for (let k = 0; k <= SUB; k++) { v.push(-1, k / SUB, 0, 1, k / SUB, 0); if (k < SUB) idx.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx);
+    const g = new THREE.InstancedBufferGeometry(), v = [];
+    for (let k = 0; k <= SUB; k++) v.push(-1, k / SUB, 0, 1, k / SUB, 0);
+    const ladder = step => { const x = []; for (let k = 0; k < SUB; k += step) { const a = k * 2, b = a + step * 2; x.push(a, a + 1, b, a + 1, b + 1, b); } return new THREE.Uint16BufferAttribute(x, 1); };
+    this.ladders = [ladder(1), ladder(2)];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(this.ladders[0]);
+    // ordered so that the first N * n strands are n evenly spread strands for every lock
     const M = N * STRANDS, a = new Float32Array(M * 4), b = new Float32Array(M * 2);
-    for (let i = 0; i < M; i++) { const q = i % STRANDS, an = q * 2.4 + Math.random(), d = Math.sqrt((q + Math.random()) / STRANDS); a.set([Math.floor(i / STRANDS), Math.cos(an) * d, Math.sin(an) * d, Math.random()], i * 4); b.set([Math.random(), Math.random()], i * 2); }
+    for (let i = 0; i < M; i++) { const q = Math.floor(i / N), an = q * 2.4 + Math.random(), d = Math.sqrt((q * 0.7549 + 0.4 + Math.random() * 0.15) % 1); a.set([i % N, Math.cos(an) * d, Math.sin(an) * d, Math.random()], i * 4); b.set([Math.random(), Math.random()], i * 2); }
     g.setAttribute('strand', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('rnd', new THREE.InstancedBufferAttribute(b, 2)); g.instanceCount = M;
-    this.toHead = { value: new THREE.Matrix4() }; this.fromHead = { value: new THREE.Matrix4() };
-    this.fine = new THREE.Mesh(g, strandMaterial({ tPos: { value: this.tex.pos }, tNor: { value: this.tex.nor }, tCol: { value: this.tex.col }, toHead: this.toHead, fromHead: this.fromHead }));
-    this.fine.frustumCulled = false; this.fine.receiveShadow = true; this.group.add(this.fine);
+    this.thick = { value: 1 }; this.toHead = { value: new THREE.Matrix4() }; this.fromHead = { value: new THREE.Matrix4() };
+    this.fine = new THREE.Mesh(g, strandMaterial({ tPos: { value: this.tex.pos }, tNor: { value: this.tex.nor }, tCol: { value: this.tex.col }, toHead: this.toHead, fromHead: this.fromHead, thick: this.thick }));
+    this.fine.frustumCulled = false; this.fine.receiveShadow = true; this.group.add(this.fine); this.setDetail(BHS.hairDetail);
+  }
+  // Fewer, thicker strands for slower machines. share: 0..1 of the full count.
+  setDetail({ share, coarse }) {
+    const n = Math.max(4, Math.round(STRANDS * share)), g = this.fine.geometry; g.instanceCount = this.N * n; g.setIndex(this.ladders[coarse ? 1 : 0]);
+    this.thick.value = Math.pow(24 / n, 0.62);
   }
   buildGlitter() {
     this.gm = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.035), new THREE.MeshBasicMaterial({ color: 0xffffff }), 420);
@@ -386,7 +394,7 @@ class Hair {
     const { rest, p, v, N } = this;
     for (const b of this.braids) if (b.dirty) this.braidRest(b);
     for (let i = 0; i < N; i++) if (this.dirty[i]) this.computeRest(i);
-    const sub = dt > 0.02 ? 2 : 1, h = Math.min(dt, 0.04) / sub, W = this._w || (this._w = new Float32Array(P * 3)), U = this._u || (this._u = new Float32Array(P * 3));
+    const sub = Math.min(5, Math.max(1, Math.ceil(dt / 0.021))), h = Math.min(dt, 0.1) / sub, W = this._w || (this._w = new Float32Array(P * 3)), U = this._u || (this._u = new Float32Array(P * 3));
     M5.copy(M).invert(); const q = M5.elements; let energy = 0;
     // Swing one lock. Each point is pulled partly to its own resting place and
     // partly to where its parent carries it, so movement travels root to tip.
@@ -554,5 +562,6 @@ class Hair {
 }
 const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3();
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), C1 = new THREE.Color();
+BHS.hairDetail = { share: 1, coarse: false };
 Object.assign(BHS, { Hair, SEG, P, BP, HR, clamp, lerp, sweep, tubeIndex, tubeGeometry });
 }
