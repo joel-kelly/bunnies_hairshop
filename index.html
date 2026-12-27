@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Bunnies Hair Shop</title>
 <meta name="claude:search" content="A 3D hair salon game for kids. You play a hairdresser bunny who cuts, dyes, curls and braids the hair of animal clients, then shows them a mirror for a star rating and a tip. Bright toy-like salon with a spinning chair and a tray of 18 tools. Has a free cut mode with every tool and a shop mode where tips buy new tools. Pressing backtick pauses the game to leave feedback notes. Also: hairdresser simulator, barber game, animal salon.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<script>if (self !== top) document.body.classList.add('framed');</script>
 <canvas id="view" aria-label="The salon. Drag on hair to use your tool, drag elsewhere to turn the chair."></canvas>
 
 <section id="title" class="screen">
@@ -75,7 +76,7 @@
 </section>
 <section id="zoomed" class="sheet" hidden><div class="card"><img alt="The hairstyle your client wants, front and back"><button class="go">Got it</button></div></section>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script src="vendor/three/three.min.js"></script>
 <script src="js/hair.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/models.js"></script>

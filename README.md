@@ -21,7 +21,7 @@ Braid-o-matic: tap for a ponytail, hold to weave a braid, tap a braid to undo it
 
 ## Running it
 
-There is no build step. Serve the folder and open it: `python3 -m http.server`. Three.js and the fonts load from CDNs.
+There is no build step. Serve the folder and open it: `python3 -m http.server`. Three.js (r160) and the fonts are in `vendor/`, so the game works offline.
 
 ## Code
 
