@@ -11,19 +11,35 @@ const freshSave = () => ({ money: 0, owned: TOOLS.filter(t => !t.price).map(t =>
 let save = freshSave(); try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
 
+/* ---------- automatic quality ----------
+   0 is the full look. The game times its own frames and steps down until it is
+   smooth, and only steps back up when there is time to spare. */
+const LEVELS = [
+  { px: 2, strands: 1, mirror: 2, shadow: 2048, every: 1, slow: 24 },
+  { px: 1.5, strands: 0.7, mirror: 4, shadow: 1024, every: 1, slow: 28 },
+  { px: 1, strands: 0.5, mirror: 0, shadow: 1024, every: 2, slow: 36 },
+  { px: 1, strands: 0.36, mirror: 0, shadow: 512, every: 3, slow: 36, lean: true },
+  { px: 0.75, strands: 0.25, mirror: 0, shadow: 0, every: 0, slow: 1e9, lean: true }
+], QKEY = 'bunnies-hair-shop-speed';
+const Q = { level: 0, bad: -1, locked: false, ms: 0, times: [], skip: 1500, fast: 0 };
+try { const s = JSON.parse(localStorage.getItem(QKEY)); if (s && s.w === innerWidth && Date.now() - s.at < 7 * 864e5) { Q.level = clamp(s.level | 0, 0, 4); Q.bad = s.bad; Q.known = true; } } catch { }
+function startLevel() { return Q.level; }
+const keepSpeed = () => { try { localStorage.setItem(QKEY, JSON.stringify({ level: Q.level, bad: Q.bad, w: innerWidth, at: Date.now() })); } catch { } };
+
 /* ---------- stage ---------- */
 const canvas = $('view'); let renderer;
-try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+try { renderer = new T.WebGLRenderer({ canvas, antialias: startLevel() < 3, powerPreference: 'high-performance' }); }
 catch (e) { $('loading').textContent = 'This game needs 3D graphics (WebGL), and this browser has them turned off. Try another browser or device.'; throw e; }
-const PR = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(PR);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+// A Raspberry Pi's graphics chip starts low, so its first minute isn't a slideshow.
+if (!Q.known) { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); if (/V3D|VideoCore|Broadcom/i.test(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) Q.level = 3; }
+let PR = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(); scene.background = new T.Color(0x2f8f8a);
 const light = (s, shadow) => {
   s.add(new T.HemisphereLight(0xfff6ea, 0xe8a890, 2.3)); const d = new T.DirectionalLight(0xfff0d8, 1.9); d.position.set(5, 10, 8); d.target.position.set(0, 2.5, 0); s.add(d, d.target);
   if (shadow) { d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -6, right: 6, top: 7, bottom: -5, near: 1, far: 26 }); d.shadow.bias = -0.0006; d.shadow.normalBias = 0.035; }
-  const r = new T.DirectionalLight(0xbfe8ff, 0.6); r.position.set(-6, 5, -5); s.add(r);
+  const r = new T.DirectionalLight(0xbfe8ff, 0.6); r.position.set(-6, 5, -5); s.add(r); return { sun: d, rim: r };
 };
-light(scene, true);
+const lights = light(scene, true);
 const camera = new T.PerspectiveCamera(36, 1, 0.5, 60);
 BHS.makeSalon(scene); const standMirror = BHS.makeStandMirror(scene), chair = BHS.makeChair(scene);
 const bunny = BHS.makeBunny(save.fur); scene.add(bunny.root, bunny.arm);
@@ -123,7 +139,7 @@ const col = new T.Color(), tmpV = V();
 function snip(h, i, L) {
   const old = h.len[i]; if (L > old * 0.97) return false; const lost = old - L, k = Math.min(SEG, Math.ceil(L / old * SEG)), o = (i * P + k) * 3;
   if (lost > 0.05 && Math.random() < 0.75) clippings.add({ p: V(h.p[o], h.p[o + 1], h.p[o + 2]), v: V((Math.random() - .5) * 1.4, 0.5 + Math.random(), 0.5 + Math.random() * 0.9), g: 9, drag: 0.8, spin: 5, floor: true, life: 1e6, s: [1, Math.min(0.75, lost), 1], c: new T.Color(h.shade(i, k * 3), h.shade(i, k * 3 + 1), h.shade(i, k * 3 + 2)) });
-  h.resize(i, L); return true;
+  h.resize(i, L); h.kick(i, (Math.random() - .5) * 1.5, 1 + Math.min(1, lost) * 2.2, (Math.random() - .5) * 1.5); return true;
 }
 function changeBraids(pk, f) { for (const [b, ks] of pk.braids) f(b, Math.min(...ks), ks); }
 const toward = (h, a, i, v, k) => { h[a][i] = lerp(h[a][i], v, k); };
@@ -150,7 +166,7 @@ function useTool(dt, first) {
     for (const [i] of pk.locks) wash(i); changeBraids(pk, b => b.mem.forEach(wash)); if (h.glit.length) h.glit = h.glit.filter(q => !pk.locks.has(q.i) || Math.random() > k); h.recolorGlitter(); h.colorDirty = true;
     const L = [...pk.locks]; for (let n = 0; n < 3 && L.length; n++) { const [i, ks] = pickOne(L), o = (i * P + pickOne(ks)) * 3, r = 0.04 + Math.random() * 0.1; dots.add({ p: jitter(V(h.p[o], h.p[o + 1], h.p[o + 2]), 0.12), v: V(0, Math.random() * 0.25 - 0.1, 0.1), g: -0.05, life: 0.8 + Math.random() * 1.4, s: [r, r, r], pop: true, c: Math.random() < 0.8 ? WHITE : new T.Color(0xcdeeff) }); }
   }
-  if (id === 'dryer') { shape(i => { h.wet[i] = Math.max(0, h.wet[i] - dt * 2.2); toward(h, 'fluff', i, 0.55, k * 0.4); }); changeBraids(pk, b => b.mem.forEach(i => { h.wet[i] = 0; h.touch(i); })); h.colorDirty = true; wind = { r: 0.95, d: V(-0.8, 0.45, -0.35).applyQuaternion(camera.quaternion).multiplyScalar(120) }; }
+  if (id === 'dryer') { shape(i => { h.wet[i] = Math.max(0, h.wet[i] - dt * 2.2); toward(h, 'fluff', i, 0.55, k * 0.4); }); changeBraids(pk, b => b.mem.forEach(i => { h.wet[i] = 0; h.touch(i); })); h.colorDirty = true; wind = { r: 0.95, d: V(-0.8, 0.45, -0.35).applyQuaternion(camera.quaternion).multiplyScalar(48) }; }
   if (id === 'curler') shape(i => { toward(h, 'curl', i, 1, k * 0.75); for (const a of ['wet', 'frizz', 'swirl']) toward(h, a, i, 0, k); });
   if (id === 'straightener') { shape(i => { for (const a of ['curl', 'frizz', 'fluff', 'lift', 'swirl', 'wet']) toward(h, a, i, 0, k * 0.75); toward(h, 'shine', i, 1, k); }); h.colorDirty = true; }
   if (id === 'gel') shape(i => { toward(h, 'lift', i, 1, k * 0.8); for (const a of ['wet', 'swirl', 'fluff']) toward(h, a, i, 0, k * 0.5); });
@@ -160,7 +176,7 @@ function useTool(dt, first) {
     changeBraids(pk, (b, m, ks) => { for (const q of ks) for (const i of b.mem) put(i, Math.round(q / (BP - 1) * SEG)); }); h.colorDirty = true; h.awake = 1;
   }
   if (id === 'tonic') { shape(i => h.resize(i, Math.min(2.7, h.len[i] + dt * 1.25))); changeBraids(pk, b => { if (b.len < 2.7) h.resizeBraid(b, b.len + dt); }); }
-  if (id === 'balloon') { shape(i => { toward(h, 'frizz', i, 1, k * 0.8); toward(h, 'lift', i, 0.42, k * 0.5); toward(h, 'swirl', i, 0, k); }); wind = { r: 0.9, d: V(), pull: 190 }; }
+  if (id === 'balloon') { shape(i => { toward(h, 'frizz', i, 1, k * 0.8); toward(h, 'lift', i, 0.42, k * 0.5); toward(h, 'swirl', i, 0, k); }); wind = { r: 0.9, d: V(), pull: 75 }; }
   if (id === 'candy') shape(i => { toward(h, 'fluff', i, 1, k * 0.6); toward(h, 'curl', i, 0.55, k * 0.5); toward(h, 'lift', i, 0.3, k * 0.4); toward(h, 'wet', i, 0, k); toward(h, 'swirl', i, 0, k); });
   if (id === 'swirler') shape(i => { toward(h, 'swirl', i, 1, k * 0.6); for (const a of ['lift', 'wet', 'frizz', 'curl']) toward(h, a, i, 0, k); });
   if (id === 'glitter') { ptr.next -= dt; const all = [...pk.locks], br = [...pk.braids]; while (ptr.next <= 0) { ptr.next += 0.028; if (br.length && Math.random() < 0.6) { const [b, ks] = pickOne(br); h.glit.push({ b: b.id, i: 0, k: pickOne(ks) }); h.recolorGlitter(); } else if (all.length) { const [i, ks] = pickOne(all); h.addGlitter(i, pickOne(ks)); } } if (Math.random() < 0.4) dots.add({ p: jitter(ptr.at, 0.4), v: V(0, -0.6, 0), g: 2, life: 0.6, s: [0.02, 0.02, 0.02], c: new T.Color().setHSL(Math.random(), 1, 0.75) }); }
@@ -177,11 +193,14 @@ function useTool(dt, first) {
       ptr.braid = loose.length ? h.addBraid(x / l, y / l, z / l, [0.45, 0.8, 1.35][G.size], 0, pickOne([0xff5a8a, 0xff7a1a, 0x3b8de0, 0x8a4fd0, 0x4cb84f])) : null; if (ptr.braid) sound.pop(); else say('That hair is too short to braid.', 1.8);
     } else if (ptr.braid && ptr.held > 0.25 && ptr.braid.woven < 0.84) { const b = ptr.braid, w = b.woven; b.woven = Math.min(0.84, w + dt * (0.5 + ptr.drag.length() * 6)); if (Math.floor(w * 11) !== Math.floor(b.woven * 11)) sound.weave(Math.floor(b.woven * 11)); h.awake = 1; }
   }
-  return wind && { x: ptr.at.x, y: ptr.at.y, z: ptr.at.z, r: wind.r, dx: wind.d.x, dy: wind.d.y, dz: wind.d.z, pull: wind.pull || 0, t: clock };
+  return wind && { ...sweepHair(), r: wind.r, dx: wind.d.x, dy: wind.d.y, dz: wind.d.z, pull: wind.pull || 0, t: clock };
 }
 
+// Whatever is passing over the hair drags it along: combs a lot, other tools (or just the mouse) a little.
+const sweepHair = () => ({ x: ptr.at.x, y: ptr.at.y, z: ptr.at.z, r: 0.22 + brush() * 0.9, dx: 0, dy: 0, dz: 0, pull: 0, t: clock, vx: ptr.vel.x, vy: ptr.vel.y, vz: ptr.vel.z, drag: !ptr.down ? 12 : G.tool.id === 'comb' ? 48 : 22 });
+
 /* ---------- pointer: on hair = tool, anywhere else = turn and lift the chair ---------- */
-const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), at: V(), pk: null, inv: new T.Matrix4(), next: 0, held: 0, touch: false }, fingers = new Map(); let spin = null, pinch = 0;
+const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), vel: V(), lx: -1, ly: -1, at: V(), pk: null, inv: new T.Matrix4(), next: 0, held: 0, touch: false }, fingers = new Map(); let spin = null, pinch = 0;
 const ring = document.createElement('div'); ring.style.cssText = 'position:fixed;left:0;top:0;border:3px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1.5px rgba(58,23,48,.5);display:none'; document.body.insertBefore(ring, $('title'));
 const brush = () => { const id = G.tool.id; return id === 'clips' ? 0.16 : id === 'scissors' ? [0.1, 0.18, 0.3][G.size] : BRUSH[G.size]; };
 const lookUnder = () => { ptr.pk = G.phase === 'style' ? G.client.hair.pick(camera, ptr.x, ptr.y, innerWidth, innerHeight, brush(), G.tool.id === 'scissors' ? 0.3 : 0.45) : null; if (ptr.pk && ptr.pk.near) { const n = ptr.pk.near; G.client.hair.anchor(n.b ? { b: n.b.id, k: n.k } : n, ptr.at); } return ptr.pk && ptr.pk.any; };
@@ -315,12 +334,27 @@ function goHome() {
 }
 
 /* ---------- frame ---------- */
+function setQuality(level) {
+  const L = LEVELS[Q.level = clamp(level, 0, 4)], sh = lights.sun.shadow; PR = Math.min(devicePixelRatio || 1, L.px); renderer.setPixelRatio(PR);
+  lights.sun.castShadow = !!L.shadow; lights.rim.visible = !L.lean; if (L.shadow && sh.mapSize.x !== L.shadow) { sh.mapSize.set(L.shadow, L.shadow); if (sh.map) { sh.map.dispose(); sh.map = null; } } renderer.shadowMap.needsUpdate = true;
+  BHS.hairDetail = { share: L.strands, coarse: !!L.lean }; if (G.client) G.client.hair.setDetail(BHS.hairDetail);
+  Q.times = []; Q.skip = 700; Q.fast = 0; resize();
+}
+function watchSpeed(ms) {   // ms: real time since the last frame
+  if (ms > 700) { Q.times = []; Q.skip = 700; return; }   // tab was hidden
+  if ((Q.skip -= ms) > 0) return; Q.times.push(ms);
+  if (Q.times.length < 12 || Q.times.reduce((a, b) => a + b) < 1500) return;
+  Q.ms = Q.times.sort((a, b) => a - b)[Q.times.length >> 1]; Q.times = []; if (Q.locked) return;   // the median ignores one-off hiccups
+  if (Q.ms > LEVELS[Q.level].slow) { Q.bad = Q.level; setQuality(Q.level + (Q.ms > 75 ? 2 : 1)); keepSpeed(); }
+  else if (Q.ms < 18 && Q.level - 1 > Q.bad) { if (++Q.fast >= 6) { setQuality(Q.level - 1); keepSpeed(); } }
+  else { Q.fast = 0; }
+}
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); view.snap = true; if (G.frozen) renderer.render(scene, camera); }
 addEventListener('resize', resize);
 const rest = V(), goal = V(); let frame = 0, prev = performance.now();
-function tick(now) { requestAnimationFrame(tick); if (G.frozen) prev = now; else advance(now); }
+function tick(now) { requestAnimationFrame(tick); if (G.frozen) { prev = now; Q.skip = 700; } else { watchSpeed(now - prev); advance(now); } }
 function advance(now) {
-  const dt = Math.min(0.05, (now - prev) / 1000); prev = now; clock += dt; frame++;
+  const dt = Math.min(0.1, (now - prev) / 1000); prev = now; clock += dt; frame++;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) timers.splice(i, 1)[0].ok();
   for (const t of tweens.slice()) { t.t = Math.min(1, t.t + dt / t.d); t.f(t.t); if (t.t >= 1) { const i = tweens.indexOf(t); if (i >= 0) tweens.splice(i, 1); t.ok(); } }
   if (!$('bubble').hidden && clock > sayT) $('bubble').hidden = true;
@@ -346,6 +380,8 @@ function advance(now) {
     if (styling) {
       ptr.inv.copy(M).invert(); if (ptr.x >= 0 && !spin && fingers.size < 2 && !(ptr.touch && !ptr.down)) hot = lookUnder();
       if (ptr.down) { ptr.held += dt; if (hot || ptr.braid) wind = useTool(dt, ptr.first); ptr.first = false; }
+      if (ptr.x >= 0 && ptr.lx >= 0 && dt > 0) { const s = view.d * 2 * tan / innerHeight / dt; tmpV.set((ptr.x - ptr.lx) * s, (ptr.ly - ptr.y) * s, 0).applyQuaternion(camera.quaternion).clampLength(0, 9); ptr.vel.lerp(tmpV, 0.6); } else ptr.vel.set(0, 0, 0);
+      ptr.lx = ptr.x; ptr.ly = ptr.y; if (hot && !wind && ptr.vel.lengthSq() > 0.02) wind = sweepHair();
       const L = ptr.down && hot ? G.tool.loop : ''; sound.loop(L || '');
     } else sound.loop('');
     ptr.drag.set(0, 0, 0);
@@ -373,11 +409,12 @@ function advance(now) {
   canvas.classList.toggle('tool', !!hot);
   for (const p of [clippings, dots, confetti, hearts]) p.tick(dt);
 
-  if (handMirror.visible && c) { handMirror.visible = false; const f = V(0.15, 0.1, 4.6).applyMatrix4(c.head.matrixWorld); mirrorCam.position.copy(f); mirrorCam.lookAt(c.head.getWorldPosition(tmpV)); const s = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = s; handMirror.visible = true; }
-  standMirror.g.visible = wide && innerWidth > 820 && !title; if (standMirror.g.visible && (frame % 2 || G.phase !== 'style')) { standMirror.render(renderer, scene, camera); }
+  if (handMirror.visible && c && (Q.level < 3 || frame % 3 === 0)) { handMirror.visible = false; const f = V(0.15, 0.1, 4.6).applyMatrix4(c.head.matrixWorld); mirrorCam.position.copy(f); mirrorCam.lookAt(c.head.getWorldPosition(tmpV)); const s = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = s; handMirror.visible = true; }
+  standMirror.g.visible = wide && innerWidth > 820 && !title && LEVELS[Q.level].mirror > 0; if (standMirror.g.visible && (frame % LEVELS[Q.level].mirror === 1 || (Q.level === 0 && G.phase !== 'style'))) { standMirror.render(renderer, scene, camera); }
+  const ev = LEVELS[Q.level].every; if (ev && frame % ev === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
-resize(); buildIcons(); goHome();
+setQuality(Q.level); buildIcons(); goHome();
 $('furs').innerHTML = FURS.map((f, i) => `<button aria-label="${['White', 'Caramel', 'Grey', 'Pink', 'Cocoa'][i]} fur" style="background:#${f.toString(16).padStart(6, '0')}"></button>`).join('');
 const drawFur = () => { bunny.fur.color.set(save.fur); $('furs').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', FURS[i] === save.fur)); };
 $('furs').querySelectorAll('button').forEach((b, i) => b.onclick = () => { sound.start(); save.fur = FURS[i]; store(); drawFur(); sound.pop(); }); drawFur();
@@ -387,5 +424,6 @@ requestAnimationFrame(tick);
 G.freeze = on => { G.frozen = on; if (on) { endStroke(); fingers.clear(); spin = null; heldBtn = null; keys.clear(); canvas.classList.remove('drag'); sound.loop(''); } sound.pause(on); };
 G.stepFrame = () => { prev = performance.now() - 33; advance(prev + 33); };
 G.redraw = () => renderer.render(scene, camera);
+G.speed = Q; G.setQuality = (level, locked) => { Q.locked = locked; setQuality(level); };
 Object.assign(G, { renderer, ptr, chair, camera, save, serve, reveal, nextClient, chooseTool, turn, view, portrait });
 }
