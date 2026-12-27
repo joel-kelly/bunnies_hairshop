@@ -17,6 +17,10 @@ A 3D hairdressing game for the browser. You are a bunny with a pair of scissors;
 
 **Dev mode:** press backtick (`` ` ``) to freeze the game, draw on the picture and leave a note. In the published artifact, notes are saved with a screenshot and the game state in its database (`feedback` collection). Elsewhere, use Copy.
 
+No keyboard? Hold the sound button for a second and a half instead.
+
+**Speed:** the game times its own frames and picks one of five quality steps (`LEVELS` in `js/game.js`), remembering the choice in that browser. Dev mode shows the frame rate and lets you fix a step by hand.
+
 Braid-o-matic: tap for a ponytail, hold to weave a braid, tap a braid to undo it.
 
 ## Running it

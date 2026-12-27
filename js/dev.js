@@ -7,9 +7,9 @@ addEventListener('unhandledrejection', e => errors.push(String(e.reason && e.rea
 
 const root = document.createElement('div'); root.id = 'dev'; root.hidden = true;
 root.innerHTML = `<canvas aria-label="Draw on the frozen game"></canvas>
-<form class="card"><h2>Paused for feedback</h2><p>Draw on the game to point at things. Press \` to play again.</p>
+<form class="card"><h2>Paused for feedback</h2><p>Draw on the game to point at things. <span id="dev-speed"></span></p>
 <label for="dev-note" hidden>Your note</label><textarea id="dev-note" placeholder="What should change?" aria-label="Your note"></textarea>
-<div class="row"><button class="go">Save note</button><button type="button" class="pill" data-d="clear">Clear drawing</button><button type="button" class="pill" data-d="step">Next frame</button><button type="button" class="pill" data-d="copy">Copy notes</button></div>
+<div class="row"><button class="go">Save note</button><button type="button" class="pill" data-d="clear">Clear drawing</button><button type="button" class="pill" data-d="step">Next frame</button><button type="button" class="pill" data-d="copy">Copy notes</button><button type="button" class="pill" data-d="quality">Quality: auto</button><button type="button" class="pill" data-d="play">Play</button></div>
 <p id="dev-msg" role="status"></p></form>`;
 document.body.append(root);
 const cv = root.querySelector('canvas'), x = cv.getContext('2d'), note = root.querySelector('textarea'), saveBtn = root.querySelector('.go');
@@ -26,9 +26,13 @@ cv.addEventListener('pointerdown', e => { line = { over: under(e.clientX, e.clie
 cv.addEventListener('pointermove', e => { if (line) { line.pts.push([e.clientX, e.clientY]); draw(); } });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => line = null);
 
+const showSpeed = () => { const q = G.speed; root.querySelector('#dev-speed').textContent = (q.ms ? `Running at ${Math.round(1000 / q.ms)} frames a second, ` : 'Speed not measured yet, ') + `quality step ${q.level} (0 is best, 4 is fastest).`; root.querySelector('[data-d=quality]').textContent = 'Quality: ' + (q.locked ? q.level : 'auto'); };
+const cycle = () => { const q = G.speed; if (!q.locked) G.setQuality(0, true); else if (q.level < 4) G.setQuality(q.level + 1, true); else G.setQuality(q.level, false); q.ms = 0; G.redraw(); showSpeed(); };
+// No keyboard? Hold the sound button for a second and a half.
+{ const b = document.getElementById('mute'); let t = 0, held = false; const stop = () => clearTimeout(t); b.addEventListener('pointerdown', () => { held = false; t = setTimeout(() => { held = true; toggle(); }, 1500); }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('click', e => { if (held) { held = false; e.stopImmediatePropagation(); } }, true); }
 function toggle() {
   const on = !G.frozen; G.freeze(on); root.hidden = !on;
-  if (on) { marks = []; draw(); msg(''); note.focus({ preventScroll: true }); } else if (document.activeElement) document.activeElement.blur();
+  if (on) { showSpeed(); marks = []; draw(); msg(''); note.focus({ preventScroll: true }); } else if (document.activeElement) document.activeElement.blur();
 }
 // While frozen, no key reaches the game.
 addEventListener('keydown', e => {
@@ -37,12 +41,14 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') toggle(); else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
 }, true);
 
+const chip = () => { try { const gl = G.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 120); } catch { return null; } };
 function state() {
   const c = G.client, h = c && c.hair, avg = a => { let s = 0; for (const v of a) s += v; return +(s / a.length).toFixed(3); }, ch = G.chair;
   return {
     mode: G.mode, phase: G.phase, tool: G.tool && G.tool.id, brush: G.size, request: G.req ? G.req.id : null, asked: document.getElementById('say').textContent, lastRating: G.last || null,
     client: c && c.sp, hair: h && { start: h.start, ...Object.fromEntries(['len', 'curl', 'lift', 'fluff', 'swirl', 'frizz', 'wet', 'dirt'].map(a => [a, avg(h[a])])), braids: h.braids.map(b => ({ locks: b.mem.length, len: +b.len.toFixed(2), woven: +b.woven.toFixed(2) })), clips: h.acc.map(a => a.type), glitter: h.glit.length },
     chair: { turn: +ch.rot.toFixed(2), height: +ch.h.toFixed(2), lean: +ch.tilt.toFixed(2) }, zoom: +G.zoom.toFixed(2),
+    speed: { fps: G.speed.ms ? Math.round(1000 / G.speed.ms) : null, quality: G.speed.level, auto: !G.speed.locked, chip: chip() },
     money: +document.getElementById('cash').textContent, screen: [innerWidth, innerHeight, devicePixelRatio], browser: navigator.userAgent, errors: errors.slice(-5)
   };
 }
@@ -76,7 +82,7 @@ async function save() {
 root.querySelector('form').addEventListener('submit', e => { e.preventDefault(); save(); });
 root.addEventListener('click', e => {
   const d = e.target.dataset && e.target.dataset.d;
-  if (d === 'clear') { marks = []; draw(); } if (d === 'step') G.stepFrame();
+  if (d === 'clear') { marks = []; draw(); } if (d === 'step') G.stepFrame(); if (d === 'quality') cycle(); if (d === 'play') toggle();
   if (d === 'copy') { const t = [...notes, ...(note.value.trim() ? [{ text: note.value.trim(), state: state() }] : [])]; if (!t.length) return msg('No notes yet.'); navigator.clipboard.writeText(JSON.stringify(t, null, 1)).then(() => msg('Copied ' + t.length + (t.length === 1 ? ' note.' : ' notes.')), () => msg('The browser blocked copying.')); }
 });
 }
