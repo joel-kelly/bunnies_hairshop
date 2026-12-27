@@ -31,7 +31,7 @@ const colorHex = n => BHS.COLORS.find(c => c[0] === n)[1];
 BHS.STARTS = {
   shaggy: { len: 1.2, vary: 0.14, fringe: true, frizz: 0.35 },
   long: { len: 1.9, vary: 0.08 }, medium: { len: 1.0, vary: 0.1 }, short: { len: 0.5, vary: 0.1 },
-  curly: { len: 1.35, vary: 0.1, curl: 0.95, fluff: 0.2 }, muddy: { len: 1.0, vary: 0.14, frizz: 0.6, dirt: 1 }
+  curly: { len: 1.6, vary: 0.1, curl: 0.95, fluff: 0.2 }, muddy: { len: 1.0, vary: 0.14, frizz: 0.6, dirt: 1 }
 };
 BHS.applyStart = (h, key, color) => {
   const s = BHS.STARTS[key], c = C(color);
