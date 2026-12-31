@@ -316,7 +316,9 @@ class Hair {
     const w = this.wear[slot], W = w && BHS.WEAR[w.type];
     if (slot === 'glasses') { if (w) { w.mesh.position.set(0, this.eyes.y, this.eyes.z + 0.17); w.mesh.rotation.z = w.turn; w.item.scale.setScalar(w.size); } return; }
     this.hat = null;
-    if (w) {   // it tilts round the middle of the head, so it stays on
+    if (w && W.open) {   // a tiara or a horn: hair grows up round it, so there is nothing to tuck
+      const r = W.r * w.size; w.mesh.rotation.z = w.turn; if (W.at) w.item.position.set(...W.at); else w.item.position.y = HR[1] * 1.07 * Math.sqrt(Math.max(0.15, 1 - (r / 1.07) ** 2)); w.item.scale.setScalar(w.size);
+    } else if (w) {   // it tilts round the middle of the head, so it stays on
       const t = W.spin ? 0 : w.turn, u = [-Math.sin(t), Math.cos(t), 0], r = W.r * w.size, top = Math.hypot(u[0] * HR[0], u[1] * HR[1]) * 1.07;
       const b = Math.max(0.42, top * Math.sqrt(Math.max(0, 1 - (r / 1.07) ** 2)));
       this.hat = { u, b, r, brim: W.brim * w.size }; w.mesh.rotation.z = t; w.item.position.y = b; w.item.rotation.y = W.spin ? w.turn : 0; w.item.scale.setScalar(w.size);

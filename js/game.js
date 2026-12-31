@@ -7,7 +7,7 @@ const pickOne = a => a[Math.random() * a.length | 0];
 
 /* ---------- saved progress (this browser only) ---------- */
 const KEY = 'bunnies-hair-shop-v1', FURS = [0xffffff, 0xd9a878, 0xb9b0bd, 0xf7c3cd, 0x7a5444];
-const freshSave = () => ({ money: 0, owned: TOOLS.filter(t => !t.price).map(t => t.id), served: 0, fur: FURS[0], muted: false });
+const freshSave = () => ({ money: 0, owned: TOOLS.filter(t => !t.price).map(t => t.id), served: 0, fur: FURS[0], muted: false, won: [] });
 let save = freshSave(); try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
 
@@ -82,19 +82,19 @@ function icon(obj, bg, zoom = 1, y = -0.42) {
   g.updateMatrixWorld(true); const b = new T.Box3().setFromObject(obj), m = b.getCenter(V()), s = b.getSize(V());
   shotCam.position.set(m.x + 0.5, m.y + 0.35, 3.9 * Math.max(s.x, s.y, 0.3) / 1.65 / zoom + m.z); shotCam.lookAt(m); shoot(168, bg, x, 0); booth.remove(g); return c.toDataURL('image/png');
 }
-// Front and back of the client's head, side by side.
-function portrait(cl, bg = '#ffd9a8') {
-  const [c, x] = sheet(840, 420), { root, head } = cl, parent = root.parent, keep = [root.position.clone(), root.rotation.clone(), head.rotation.clone(), cl.cape.visible], h = cl.hair, m0 = h.lastM.clone(), p0 = h.p.slice();
+// The client's head, front and back side by side unless told otherwise.
+function portrait(cl, bg = '#ffd9a8', views = [0.38, Math.PI - 0.5]) {
+  const [c, x] = sheet(420 * views.length, 420), { root, head } = cl, parent = root.parent, keep = [root.position.clone(), root.rotation.clone(), head.rotation.clone(), cl.cape.visible], h = cl.hair, m0 = h.lastM.clone(), p0 = h.p.slice();
   booth.add(root, h.group); root.position.set(0, 0, 0); head.rotation.set(0, 0, 0); cl.cape.visible = true;
   const tall = h.swirl.reduce((a, b) => a + b, 0) / h.N > 0.3 || h.wear.hat ? 0.55 : 0;
-  [0.38, Math.PI - 0.5].forEach((a, i) => { root.rotation.set(0, a, 0); root.updateMatrixWorld(true); h.settle(head.matrixWorld); shotCam.position.set(0, 2.5 + tall * .4, 7.6 + tall * 1.6); shotCam.lookAt(0, 1.75 + tall * .6, 0); shoot(420, bg, x, i * 420); });
+  views.forEach((a, i) => { root.rotation.set(0, a, 0); root.updateMatrixWorld(true); h.settle(head.matrixWorld); shotCam.position.set(0, 2.5 + tall * .4, 7.6 + tall * 1.6); shotCam.lookAt(0, 1.75 + tall * .6, 0); shoot(420, bg, x, i * 420); });
   if (parent) parent.add(root); else booth.remove(root); scene.add(h.group); root.position.copy(keep[0]); root.rotation.copy(keep[1]); head.rotation.copy(keep[2]); cl.cape.visible = keep[3];
   root.updateWorldMatrix(true, true); h.settle(head.matrixWorld);
   return c;
 }
 
 /* ---------- state ---------- */
-const G = window.BHS.game = { mode: 'title', phase: 'title', tool: null, size: 1, color: 0xff4f9a, clip: 'bow', clipColor: 0xff4f9a, client: null, req: null, goals: [], undo: [], zoom: 1, recent: [], dress: 'party' };
+const G = window.BHS.game = { mode: 'title', phase: 'title', tool: null, size: 1, color: 0xff4f9a, clip: 'bow', clipColor: 0xff4f9a, client: null, req: null, theme: null, ticks: [], goals: [], undo: [], zoom: 1, recent: [], dress: 'party' };
 const view = { x: 0, y: 3.3, d: 10, h: 0.42, tx: 0, td: 10 };
 const BRUSH = [0.16, 0.3, 0.52];
 let clock = 0, run = 0; const timers = [];
@@ -117,17 +117,21 @@ function chooseTool(id) {
 }
 function tintTool() { models.dye.userData.tint(G.color); models.clips.userData.swap(G.clip, G.clipColor); }
 const button = (cls, label, on, inner = '', style = '') => `<button class="${cls}" aria-label="${label}" aria-pressed="${on}" style="${style}">${inner}</button>`;
+// Party prizes stay out of the tray until they are won, or while that party is on. What the party needs comes first.
+const wanted = w => G.theme && (G.theme.prize === w || G.theme.wishes.some(q => q.use.wear === w));
+const wears = () => Object.keys(BHS.WEAR).filter(w => { const p = BHS.WEAR[w].prize; return !p || save.won.includes(p) || (G.theme && G.theme.id === p); }).sort((a, b) => !!wanted(b) - !!wanted(a));
 function drawOptions() {
   const id = G.tool.id, o = $('opts'); let h = '';
   if (id !== 'clips' && id !== 'dress') h += ['Small', 'Medium', 'Large'].map((n, i) => button('size', n + ' size', i === G.size, `<i class="dot" style="width:${9 + i * 8}px;height:${9 + i * 8}px"></i>`)).join('');
   if (id === 'clips') h += BHS.CLIPS.map(c => button('clip', c, c === G.clip, `<img alt="" src="${icons['c-' + c]}">`)).join('');
-  if (id === 'dress') h += Object.entries(BHS.WEAR).map(([w, W]) => button('wear' + (wearing(w) ? ' on' : ''), W.name, wearing(w) && w === G.dress, `<img alt="" src="${icons['w-' + w]}">`)).join('');
+  if (id === 'dress') h += wears().map(w => button('wear' + (wearing(w) ? ' on' : wanted(w) ? ' want' : ''), BHS.WEAR[w].name, wearing(w) && w === G.dress, `<img alt="" src="${icons['w-' + w]}">`)).join('');
   const worn = id === 'dress' && wearing(G.dress); $('fit').hidden = !worn;
   if (id === 'dye' || worn || (id === 'clips' && ['bow', 'flower', 'star', 'butterfly'].includes(G.clip))) h += '<span class="gap"></span>' + BHS.COLORS.map(([n, c]) => button('swatch', n, c === (id === 'dye' ? G.color : worn ? worn.color : G.clipColor), '', `background:#${c.toString(16).padStart(6, '0')}`)).join('');
   const s = o.scrollLeft; o.innerHTML = h; o.scrollLeft = s;
   o.querySelectorAll('.size').forEach((b, i) => b.onclick = () => { G.size = i; drawOptions(); });
   o.querySelectorAll('.clip').forEach((b, i) => b.onclick = () => { G.clip = BHS.CLIPS[i]; drawOptions(); tintTool(); });
-  o.querySelectorAll('.wear').forEach((b, i) => b.onclick = () => pickWear(Object.keys(BHS.WEAR)[i]));
+  if (id === 'dress') { const l = wears(); o.querySelectorAll('.wear').forEach((b, i) => b.dataset.w = l[i]); }
+  o.querySelectorAll('.wear').forEach((b, i) => b.onclick = () => pickWear(b.dataset.w));
   o.querySelectorAll('.swatch').forEach((b, i) => b.onclick = () => { if (id === 'dress') return changeWear(w => { w.color = BHS.COLORS[i][1]; }); if (id === 'dye') G.color = BHS.COLORS[i][1]; else G.clipColor = BHS.COLORS[i][1]; drawOptions(); tintTool(); });
 }
 
@@ -135,9 +139,9 @@ function drawOptions() {
 const wearing = type => { const w = G.client && G.client.hair.wear[BHS.WEAR[type].slot]; return w && w.type === type ? w : null; };
 const remember = () => { G.undo.push(G.client.hair.save()); if (G.undo.length > 25) G.undo.shift(); $('undo').disabled = false; };
 function boing(slot) { const w = G.client.hair.wear[slot]; if (w && !calm) flow(() => tween(0.35, u => w.mesh.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.14))); }
-function putOn(type) { const { slot, color } = BHS.WEAR[type]; remember(); G.dress = type; G.client.hair.setWear(slot, { type, color, size: 1, turn: 0 }); sound.pop(); boing(slot); drawOptions(); }
+function putOn(type) { const { slot, color } = BHS.WEAR[type]; remember(); G.dress = type; G.client.hair.setWear(slot, { type, color, size: 1, turn: 0 }); sound.pop(); boing(slot); drawOptions(); checkWishes(); }
 function takeOff(type) {   // the buttons then move on to whatever is still worn
-  const h = G.client.hair, { slot } = BHS.WEAR[type]; remember(); h.setWear(slot, null); const left = h.wear.hat || h.wear.glasses; G.dress = left ? left.type : type; sound.click(); drawOptions();
+  const h = G.client.hair, { slot } = BHS.WEAR[type]; remember(); h.setWear(slot, null); const left = h.wear.hat || h.wear.glasses; G.dress = left ? left.type : type; sound.click(); drawOptions(); checkWishes();
 }
 // With both on, tapping the other one first picks it, so it can be resized.
 function pickWear(type) { if (G.phase !== 'style') return; if (!wearing(type)) putOn(type); else if (G.dress !== type) { G.dress = type; sound.click(); boing(BHS.WEAR[type].slot); drawOptions(); } else takeOff(type); }
@@ -149,7 +153,7 @@ document.querySelectorAll('#fit button').forEach(b => b.onclick = () => { const 
 const ray = new T.Raycaster(), wornAt = (x, y) => { ray.setFromCamera(new T.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera); const h = G.client.hair; return Object.values(h.wear).filter(Boolean).map(w => ({ w, hit: ray.intersectObject(w.mesh, true)[0] })).filter(q => q.hit).sort((a, b) => a.hit.distance - b.hit.distance).map(q => q.w.type)[0]; };
 function tapHead(x, y) { const on = wornAt(x, y); if (on) takeOff(on); else if (!wearing(G.dress) && ray.intersectObject(G.client.head, true).length) putOn(G.dress); }
 
-const owned = () => G.mode === 'free' ? TOOLS.map(t => t.id) : save.owned;
+const owned = () => G.mode === 'shop' ? save.owned : TOOLS.map(t => t.id);
 function drawTray() {
   $('tray').innerHTML = TOOLS.filter(t => owned().includes(t.id)).map(t => `<button data-t="${t.id}" aria-label="${t.name}" title="${t.name}" aria-pressed="false"><img alt="" src="${icons[t.id]}"></button>`).join('');
   document.querySelectorAll('#tray button').forEach(b => b.onclick = () => chooseTool(b.dataset.t));
@@ -232,7 +236,7 @@ const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), vel
 const ring = document.createElement('div'); ring.style.cssText = 'position:fixed;left:0;top:0;border:3px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1.5px rgba(58,23,48,.5);display:none'; document.body.insertBefore(ring, $('title'));
 const brush = () => { const id = G.tool.id; return id === 'clips' || id === 'dress' ? 0.16 : id === 'scissors' ? [0.1, 0.18, 0.3][G.size] : BRUSH[G.size]; };
 const lookUnder = () => { ptr.pk = G.phase === 'style' ? G.client.hair.pick(camera, ptr.x, ptr.y, innerWidth, innerHeight, brush(), G.tool.id === 'scissors' ? 0.3 : 0.45) : null; if (ptr.pk && ptr.pk.near) { const n = ptr.pk.near; G.client.hair.anchor(n.b ? { b: n.b.id, k: n.k } : n, ptr.at); } return ptr.pk && ptr.pk.any; };
-const endStroke = () => { if (ptr.down && ptr.braid) { if (ptr.braid.woven < 0.1) ptr.braid.woven = 0; else sound.pop(); ptr.braid.dirty = true; G.client.hair.awake = 1; ptr.braid = null; } ptr.down = false; };
+const endStroke = () => { if (ptr.down && ptr.braid) { if (ptr.braid.woven < 0.1) ptr.braid.woven = 0; else sound.pop(); ptr.braid.dirty = true; G.client.hair.awake = 1; ptr.braid = null; } if (ptr.down) { ptr.down = false; checkWishes(); } };
 canvas.addEventListener('pointerdown', e => {
   sound.start(); fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch { }
   if (G.phase !== 'style') return;
@@ -266,12 +270,48 @@ addEventListener('pointerup', () => heldBtn = null); addEventListener('pointerca
 const keys = new Set(), KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
 addEventListener('keydown', e => { if (G.phase !== 'style' || e.target.closest('#tray,#opts')) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === 'z') undo(); else if (k === 'r' && !e.repeat) lean(); else if (k === '[' || k === ']') { G.size = clamp(G.size + (k === ']' ? 1 : -1), 0, 2); drawOptions(); } else if (KEYS[k]) { keys.add(KEYS[k]); e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]));
-function undo() { const s = G.undo.pop(); if (!s) return; ptr.braid = null; G.client.hair.load(s); $('undo').disabled = !G.undo.length; sound.pop(); if (G.tool.id === 'dress') { const w = G.client.hair.wear; if (!wearing(G.dress) && (w.hat || w.glasses)) G.dress = (w.hat || w.glasses).type; drawOptions(); } }
+function undo() { const s = G.undo.pop(); if (!s) return; ptr.braid = null; G.client.hair.load(s); $('undo').disabled = !G.undo.length; sound.pop(); if (G.tool.id === 'dress') { const w = G.client.hair.wear; if (!wearing(G.dress) && (w.hat || w.glasses)) G.dress = (w.hat || w.glasses).type; drawOptions(); } checkWishes(); }
+
+/* ---------- dress-up parties: three wishes that tick themselves off ---------- */
+function drawWishes() {
+  const box = $('wishes'), t = G.theme; $('ask').classList.toggle('party', !!t); box.innerHTML = !t ? '' : t.wishes.map(w => `<button><i><img alt="" src="${icons[w.use.wear ? 'w-' + w.use.wear : w.use.tool]}">${(w.use.colors || []).length ? `<em>${w.use.colors.map(n => `<u style="background:#${colorOf(n).toString(16).padStart(6, '0')}"></u>`).join('')}</em>` : ''}</i><span>${w.text}</span><s></s></button>`).join('');
+  box.querySelectorAll('button').forEach((b, i) => b.onclick = () => grab(t.wishes[i].use));
+}
+const colorOf = n => BHS.COLORS.find(c => c[0] === n)[1];
+// Tapping a wish picks up the tool for it.
+function grab(u) {
+  if (G.phase !== 'style') return; const h = G.client.hair;
+  if (u.size !== undefined) G.size = u.size; if (u.wear) G.dress = u.wear;
+  if (u.colors) G.color = colorOf(u.colors.slice().sort((a, b) => BHS.dyed(h, a) - BHS.dyed(h, b))[0]);
+  chooseTool(u.tool); $('opts').scrollLeft = 0; const b = document.querySelector(`#tray [data-t=${u.tool}]`); b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+}
+// Runs when a finger lifts, not every frame: it looks at every lock of hair.
+function checkWishes(quiet) {
+  const t = G.theme; if (!t || !G.client || (G.phase !== 'style' && !quiet)) return; const was = G.ticks; G.ticks = t.wishes.map(w => w.q(G.client.hair) >= 1);
+  $('wishes').querySelectorAll('button').forEach((b, i) => { const on = G.ticks[i]; b.style.setProperty('--p', on ? 1 : Math.min(0.92, t.wishes[i].q(G.client.hair))); b.classList.toggle('got', on); b.setAttribute('aria-label', t.wishes[i].text + (on ? ', done' : '')); });
+  const all = G.ticks.every(Boolean), fresh = !quiet && G.ticks.some((on, i) => on && !was[i]); $('done').classList.toggle('ready', all); if (!fresh) return;
+  sound.ding(); G.client.face.want = 0.9; for (let i = 0; i < 4; i++) hearts.add({ p: V((Math.random() - .5) * 2.6, 3.4 + Math.random(), 1.1), v: V(0, 0.9 + Math.random() * .6, 0), life: 1.6, pop: true, s: [1, 1, 1], rx: 0, rz: (Math.random() - .5) * .6, c: new T.Color(0xff4f7a) });
+  if (all) say('All three wishes! Show the mirror, or add more.', 3.4);
+}
+const cardArt = {};
+function openThemes() {
+  newRun(); removeClient(); hideSheets(); $('hud').hidden = $('title').hidden = true; $('bubble').hidden = true; handMirror.visible = false; G.phase = 'themes'; G.theme = G.req = null; G.zoom = 1; $('themes').hidden = false;
+  $('cards').innerHTML = BHS.THEMES.map(t => { const won = save.won.includes(t.id); return `<button class="${won ? 'won' : ''}" style="background:${t.bg}" aria-label="${t.name}${won ? ', prize won' : ''}"><img class="art" alt="" src="${cardArt[t.id] || icons['w-' + t.wishes.concat({ use: { wear: t.prize } }).find(w => w.use.wear).use.wear]}"><b>${t.name}</b><span><img alt="" src="${icons['w-' + t.prize]}">${won ? 'You won it!' : 'Win this!'}</span></button>`; }).join('');
+  $('cards').querySelectorAll('button').forEach((b, i) => b.onclick = () => { sound.start(); G.theme = BHS.THEMES[i]; serve(); });
+  flow(async () => {   // one example client at a time, so slow machines still answer taps
+    for (const [i, t] of BHS.THEMES.entries()) {
+      if (cardArt[t.id]) continue; await wait(0.12); const c = dressClient(t.card), h = c.hair; BHS.applyStart(h, t.start, c.info.hair); t.f(h); h.touchAll(); c.face.want = c.face.mood = 0.9; c.face.tick(0, 0);
+      cardArt[t.id] = portrait(c, t.bg, [0.3]).toDataURL('image/jpeg', 0.9); h.dispose(); c.root.removeFromParent(); $('cards').children[i].querySelector('.art').src = cardArt[t.id];
+    }
+  });
+}
 
 /* ---------- clients ---------- */
-let sayT = 0; function say(text, secs = 2.4) { const b = $('bubble'); b.textContent = text; b.hidden = false; sayT = clock + secs; }
+let sayT = 0; function say(text, secs = 2.4) { const b = $('bubble'); b.textContent = text; b.hidden = false; b.classList.toggle('aside', !!G.theme && G.phase === 'style'); sayT = clock + secs; }
 function newClient(species) {
-  const kinds = Object.keys(BHS.SPECIES).filter(s => !G.lastSpecies || !G.lastSpecies.includes(s)), sp = species || pickOne(kinds); G.lastSpecies = [...(G.lastSpecies || []), sp].slice(-4);
+  const kinds = Object.keys(BHS.SPECIES).filter(s => !G.lastSpecies || !G.lastSpecies.includes(s)), sp = species || pickOne(kinds); G.lastSpecies = [...(G.lastSpecies || []), sp].slice(-4); return dressClient(sp);
+}
+function dressClient(sp) {
   const c = BHS.makeClient(sp); c.hair = new BHS.Hair(scene, BHS.earSpots(sp)); c.hair.eyes = c.eyes; c.head.add(c.hair.cap, c.hair.worn); c.droop = 0; return c;
 }
 function removeClient() { const c = G.client; if (!c) return; c.hair.dispose(); c.root.removeFromParent(); G.client = null; }
@@ -287,20 +327,20 @@ function serve() {
   newRun(); removeClient(); hideSheets(); $('hud').hidden = false;
   G.undo = []; $('undo').disabled = true; $('done').disabled = true; $('ask').hidden = true; G.fixed = false; G.zoom = 1; Object.assign(chair, { wantRot: Math.round(chair.rot / 6.283) * 6.283, wantTilt: 0, wantH: 0 }); document.querySelector('[data-c=tilt]').setAttribute('aria-pressed', false);
   clippings.a.forEach(q => { q.life = q.age + 0.3 + Math.random() * 0.5; });
-  G.phase = 'arrive'; drawTray(); cash();
+  G.phase = 'arrive'; if (G.mode !== 'theme') G.theme = null; G.ticks = []; $('done').classList.remove('ready'); if (!wears().includes(G.dress)) G.dress = 'party'; drawTray(); cash(); drawWishes();
   flow(async () => {
-    const c = G.client = newClient(), h = c.hair, free = G.mode === 'free', r = free && !G.force && Math.random() > BHS.FREE_ASKS ? null : chooseRequest(); G.req = r;
+    const c = G.client = newClient(), h = c.hair, theme = G.theme, free = G.mode === 'free', r = theme ? { ...theme, need: [], goals: [] } : free && !G.force && Math.random() > BHS.FREE_ASKS ? null : chooseRequest(); G.req = r;
     BHS.applyStart(h, r ? r.start : pickOne(freeStarts), c.info.hair);
     scene.add(c.root); c.root.position.set(-10, 0.6, 3.4); c.root.updateMatrixWorld(true); h.settle(c.head.matrixWorld);
     let text, img = null;
     if (!r) { text = pickOne(BHS.FREE); G.goals = []; }
     else if (r.pic) { const before = h.save(); r.f(h); h.touchAll(); c.face.want = c.face.mood = 0.8; img = portrait(c).toDataURL('image/jpeg', 0.9); const target = h.save(); h.load(before); h.settle(c.head.matrixWorld); G.goals = BHS.pictureGoals(r, before, target); text = 'Can you make me look like this picture?'; c.face.want = c.face.mood = 0.2; }
     else { text = r.say; G.goals = r.goals; }
-    sound.bell(); await hop(c.root, V(-1.4, 0.6, 2.9), 1.9, 4);
+    if (theme) say(text, 9); sound.bell(); await hop(c.root, V(-1.4, 0.6, 2.9), 1.9, 4);
     c.root.rotation.y = 0.2; const f = c.root.position.clone(); sound.hop();
     await tween(0.65, u => { c.root.position.lerpVectors(f, V(0, 1.35, 0), u); c.root.position.y += Math.sin(u * Math.PI) * 1.5; c.root.rotation.y = 0.2 * (1 - u); });
     chair.seat.add(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.cape.visible = true; sound.pop(); await tween(0.25, u => c.cape.scale.setScalar(0.3 + 0.7 * u));
-    G.phase = 'style'; $('done').disabled = false; $('ask').hidden = false; $('who').textContent = c.info.name; $('say').textContent = text;
+    G.phase = 'style'; $('done').disabled = false; $('ask').hidden = false; $('who').textContent = theme ? `${c.info.name} wants to be ${theme.title}` : c.info.name; $('say').textContent = theme ? '' : text; if (theme) { $('bubble').hidden = true; checkWishes(true); }
     $('photo').hidden = !img; if (img) { $('photo').firstElementChild.src = $('zoomed').querySelector('img').src = img; }
     sound.babble(text, c.info.pitch); c.face.wantOpen = 0.6; await wait(1.2); c.face.wantOpen = 0;
   });
@@ -308,17 +348,19 @@ function serve() {
 function reveal() {
   if (G.phase !== 'style') return; endStroke(); newRun(); G.phase = 'mirror'; $('ask').hidden = true; $('hud').hidden = true;
   flow(async () => {
-    const c = G.client, h = c.hair, free = G.mode === 'free';
+    const c = G.client, h = c.hair, free = G.mode !== 'shop', theme = G.theme;
     Object.assign(chair, { wantRot: Math.round(chair.rot / 6.283) * 6.283 - 0.12, wantTilt: 0, wantH: 0 }); say('Ta-da! How do you like it?', 2.2); sound.babble('Tada how do you like it', 1.5);
     handMirror.visible = true; tween(0.6, u => { G.mir = u; }); await wait(0.7); c.face.wantOpen = 0.5; c.face.want = 0; c.look = 1; sound.drum(); await wait(1.5);
-    let res; if (!G.req) { const n = BHS.effects(h).length; res = { stars: n > 1 ? 5 : n ? 4 : 3, line: n > 2 ? 'WOW! I am a work of art!' : n ? 'Ooh, fancy! I love it.' : 'I look just the same. Very relaxing, though!' }; } else res = BHS.judge(h, G.goals);
-    if (free && G.req && res.stars < 3 && BHS.effects(h).length) res = { stars: 4, line: pickOne(BHS.FREE_OWN) }; else if (free && res.stars < 3) res = { ...res, stars: 3 };
+    let res; if (theme) res = BHS.judgeTheme(theme, h); else if (!G.req) { const n = BHS.effects(h).length; res = { stars: n > 1 ? 5 : n ? 4 : 3, line: n > 2 ? 'WOW! I am a work of art!' : n ? 'Ooh, fancy! I love it.' : 'I look just the same. Very relaxing, though!' }; } else res = BHS.judge(h, G.goals);
+    if (theme) { } else if (free && G.req && res.stars < 3 && BHS.effects(h).length) res = { stars: 4, line: pickOne(BHS.FREE_OWN) }; else if (free && res.stars < 3) res = { ...res, stars: 3 };
     G.last = res; const s = res.stars; c.face.wantOpen = s > 3 ? 1 : 0; c.face.want = [0, -1, -0.65, 0.3, 0.85, 1][s]; say(res.line, 3.2); sound.babble(res.line, c.info.pitch); await wait(0.15);
     if (s >= 4) { sound.happy(); bunny.cheer = 2.4; if (!calm) { tween(1.9, u => { c.bounce = Math.abs(Math.sin(u * 15)) * 0.28 * (1 - u); }); for (let i = 0; i < 130; i++) confetti.add({ p: V((Math.random() - .5) * 7, 7.5 + Math.random() * 3, Math.random() * 3), v: V((Math.random() - .5) * 2, -1, 0), g: 2.5, drag: 1.1, spin: 7, floor: true, life: 5, s: [1, 1, 1], c: new T.Color().setHSL(Math.random(), 1, 0.5) }); } for (let i = 0; i < 9; i++) hearts.add({ p: V((Math.random() - .5) * 2.6, 3.4 + Math.random(), 1.1), v: V((Math.random() - .5) * .6, 0.9 + Math.random() * .6, 0), life: 2.2, pop: true, s: [1, 1, 1], rx: 0, rz: (Math.random() - .5) * .6, c: new T.Color(0xff4f7a) }); }
     else if (s === 3) sound.meh(); else { sound.sad(); c.crying = true; }
     await wait(2.7); tween(0.4, u => { G.mir = 1 - u; }).then(() => handMirror.visible = false, () => { }); c.look = 0;
     const pic = portrait(c, s >= 4 ? '#ffd9a8' : '#cfe6ea'); $('r-photo').src = pic.toDataURL('image/jpeg', 0.92); if (s >= 4) hang(pic);
     if (!free) { G.tip = [0, 1, 2, 5, 9, 14][s] + (s > 2 ? G.req.need.length * 2 + (Math.random() * 3 | 0) : 0); }
+    const first = theme && res.won && !save.won.includes(theme.id); if (first) { save.won.push(theme.id); store(); }
+    $('r-prize').hidden = !(theme && res.won); if (theme && res.won) { $('r-prize').firstElementChild.src = icons['w-' + theme.prize]; $('r-prize').lastElementChild.textContent = first ? `You won the ${BHS.WEAR[theme.prize].name.toLowerCase()}! It is yours to keep, with the hats and glasses.` : 'Another perfect party!'; if (first) sound.coin(); }
     showResult(res, free);
   });
 }
@@ -328,13 +370,13 @@ function showResult(res, free) {
   G.phase = 'result'; $('result').hidden = false; $('r-name').textContent = G.client.info.name + ['', ' is upset', ' is not so sure', ' thinks it is okay', ' is happy', ' is over the moon'][res.stars];
   $('r-stars').innerHTML = [1, 2, 3, 4, 5].map(i => CARROT(i <= res.stars)).join(''); $('r-stars').setAttribute('aria-label', res.stars + ' out of 5 carrots'); $('r-line').textContent = res.line;
   $('r-tip').hidden = free; if (!free) { $('r-tip').lastElementChild.textContent = `Your tip: ${G.tip}`; }
-  $('r-fix').hidden = !(free || (res.stars < 5 && !G.fixed)); $('r-fix').textContent = free ? 'Keep styling' : 'Let me fix it'; $('r-shop').hidden = free; $('r-next').focus({ preventScroll: true });
+  $('r-fix').hidden = !(free || (res.stars < 5 && !G.fixed)); $('r-fix').textContent = free ? 'Keep styling' : 'Let me fix it'; $('r-shop').hidden = free; $('r-next').textContent = G.theme ? 'More parties' : 'Next client'; $('r-next').focus({ preventScroll: true });
 }
 function takeTip() { if (G.mode !== 'shop' || G.phase !== 'result' || !G.tip) return; save.money += G.tip; save.served++; G.tip = 0; store(); cash(); sound.coin(); }
 function fix() { G.tip = 0; G.fixed = true; const c = G.client; c.face.want = 0.2; c.face.wantOpen = 0; c.crying = false; $('result').hidden = true; $('hud').hidden = false; $('ask').hidden = false; $('undo').disabled = !G.undo.length; G.phase = 'style'; }
 function nextClient() {
   takeTip(); $('result').hidden = true; const c = G.client; if (!c) return serve(); G.phase = 'leave'; newRun();
-  flow(async () => { handMirror.visible = false; c.crying = false; c.cape.visible = false; chair.seat.updateWorldMatrix(true, false); const p = V().setFromMatrixPosition(chair.seat.matrixWorld); scene.add(c.root); c.root.position.copy(p); c.root.rotation.set(0, chair.rot, 0); await hop(c.root, V(1.6, 0.6, 3.2), 0.55, 1, 1.2); await hop(c.root, V(11, 0.6, 3.4), 1.5, 3); serve(); });
+  flow(async () => { handMirror.visible = false; c.crying = false; c.cape.visible = false; chair.seat.updateWorldMatrix(true, false); const p = V().setFromMatrixPosition(chair.seat.matrixWorld); scene.add(c.root); c.root.position.copy(p); c.root.rotation.set(0, chair.rot, 0); await hop(c.root, V(1.6, 0.6, 3.2), 0.55, 1, 1.2); await hop(c.root, V(11, 0.6, 3.4), 1.5, 3); if (G.mode === 'theme') openThemes(); else serve(); });
 }
 
 /* ---------- tool shop ---------- */
@@ -344,8 +386,8 @@ function openStore() {
   $('goods').querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { const t = TOOLS.find(t => t.id === b.dataset.buy); if (save.money < t.price || save.owned.includes(t.id)) return; save.money -= t.price; save.owned.push(t.id); store(); sound.coin(); G.bought = t.id; const y = $('store').firstElementChild.scrollTop; openStore(); $('store').firstElementChild.scrollTop = y; });
 }
 function closeStore() { $('store').hidden = true; resetAsk = false; $('reset').textContent = 'Start the shop over'; if (G.afterStore) { G.afterStore = false; nextClient(); } else { drawTray(); } if (G.bought && G.phase === 'style') chooseTool(G.bought); G.bought = null; }
-let resetAsk = false; $('reset').onclick = () => { if (!resetAsk) { resetAsk = true; $('reset').textContent = 'Tap again to lose all your money and tools'; return; } save = { ...freshSave(), fur: save.fur, muted: save.muted }; store(); resetAsk = false; $('reset').textContent = 'Start the shop over'; openStore(); };
-const hideSheets = () => ['result', 'store', 'zoomed'].forEach(i => $(i).hidden = true);
+let resetAsk = false; $('reset').onclick = () => { if (!resetAsk) { resetAsk = true; $('reset').textContent = 'Tap again to lose all your money and tools'; return; } save = { ...freshSave(), fur: save.fur, muted: save.muted, won: save.won }; store(); resetAsk = false; $('reset').textContent = 'Start the shop over'; openStore(); };
+const hideSheets = () => ['result', 'store', 'zoomed', 'themes'].forEach(i => $(i).hidden = true);
 
 /* ---------- buttons ---------- */
 $('undo').onclick = undo; $('done').onclick = () => { sound.start(); reveal(); };
@@ -354,9 +396,11 @@ $('money').onclick = openStore; $('s-close').onclick = closeStore;
 $('photo').onclick = () => $('zoomed').hidden = false; $('zoomed').onclick = () => $('zoomed').hidden = true;
 const setMute = m => { save.muted = m; sound.mute(m); $('mute').setAttribute('aria-pressed', m); }; $('mute').onclick = () => { setMute(!save.muted); store(); }; setMute(save.muted);
 const start = mode => { sound.start(); G.mode = mode; G.recent = []; $('title').hidden = true; serve(); };
+$('play-theme').onclick = () => { sound.start(); G.mode = 'theme'; openThemes(); }; $('t-close').onclick = goHome;
 $('play-shop').onclick = () => start('shop'); $('play-free').onclick = () => start('free'); $('home').onclick = goHome;
 function goHome() {
-  newRun(); hideSheets(); $('hud').hidden = true; $('title').hidden = false; $('bubble').hidden = true; G.mode = 'title'; G.phase = 'title'; G.zoom = 1; handMirror.visible = false; removeClient();
+  newRun(); hideSheets(); $('hud').hidden = true; $('title').hidden = false; $('bubble').hidden = true; G.mode = 'title'; G.phase = 'title'; G.theme = null; G.zoom = 1; handMirror.visible = false; removeClient();
+  $('theme-sub').textContent = save.won.length ? `${save.won.length} of ${BHS.THEMES.length} prizes won` : 'Three wishes, one prize';
   $('shop-sub').textContent = save.served ? `You have ${save.money} coins and ${save.owned.length} of ${TOOLS.length} tools` : 'Earn tips, buy new tools';
   const c = G.client = newClient('cat'), h = c.hair; BHS.applyStart(h, 'long', 0xd9762b); const s = Math.random() * 3 | 0;
   if (s === 0) h.each((i, x) => { h.curl[i] = 0.9; const q = new T.Color().setHSL((x * 0.5 + 1.42) % 1, 0.9, 0.58); h.setColor(i, q); }); else if (s === 1) BHS.PICTURES.find(p => p.id === 'pigtails').f(h); else BHS.PICTURES.find(p => p.id === 'sundae').f(h);

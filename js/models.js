@@ -169,7 +169,9 @@ BHS.makeAccessory = makeAccessory;
    A hat's origin is the middle of its opening, and y is up. Sizes are in head radii.
      r: how wide the opening is, which decides how far down the head it sits
      brim: how far out it keeps hair from poking up through it
-     spin: the turn buttons send it round the head instead of tilting it */
+     spin: the turn buttons send it round the head instead of tilting it
+     open: sits among the hair and never flattens it (at: where, if not on top)
+     prize: only in the tray once that dress-up party has been won, or during it */
 const WEAR = BHS.WEAR = {
   party: { name: 'Party hat', slot: 'hat', color: 0xff4f9a, r: 0.42, brim: 0.46 },
   tophat: { name: 'Top hat', slot: 'hat', color: 0x241c2c, r: 0.54, brim: 0.86 },
@@ -179,7 +181,10 @@ const WEAR = BHS.WEAR = {
   round: { name: 'Round glasses', slot: 'glasses', color: 0x2f7fe8 },
   hearts: { name: 'Heart glasses', slot: 'glasses', color: 0xff4f9a },
   stars: { name: 'Star glasses', slot: 'glasses', color: 0xffd21f },
-  shades: { name: 'Sunglasses', slot: 'glasses', color: 0x241c2c }
+  shades: { name: 'Sunglasses', slot: 'glasses', color: 0x241c2c },
+  patch: { name: 'Eyepatch', slot: 'glasses', color: 0x241c2c, prize: 'pirate' },
+  tiara: { name: 'Shell tiara', slot: 'hat', color: 0xff8fc0, r: 0.78, open: true, prize: 'mermaid' },
+  horn: { name: 'Unicorn horn', slot: 'hat', color: 0xfbf6ee, r: 0.2, open: true, at: [0, 0.8, 0.52], prize: 'unicorn' }
 };
 const darker = (c, k = 0.7) => new T.Color(c).multiplyScalar(k).getHex();
 const HATS = {
@@ -208,6 +213,22 @@ const HATS = {
     const W = 0xfbf6ee, z = 0.76; for (const s of [-1, 1]) { add(g, cap(0.032, 0.42), W, [0, 0.29, z], null, [0, 0, s * 1.1]); add(g, SPH, 0x241c2c, [s * 0.062, 0.38, z + 0.085], [0.042, 0.05, 0.03]); }
     add(g, SPH, W, [0, 0.38, z + 0.02], [0.155, 0.145, 0.08]); add(g, rbox(0.15, 0.11, 0.09, 0.03), W, [0, 0.25, z + 0.02]);
   },
+  tiara(g, c) {
+    const q = group(g, [0, 0, 0.02]), GOLD = 0xffc94d, M = { roughness: 0.25, metalness: 0.3 }; q.rotation.x = 0.22;
+    add(q, tor(0.9, 0.04, 3.5), GOLD, [0, 0, 0], null, [1.57, 0, -0.18], M);
+    const fan = (k, c) => {   // a scallop shell: ribs spreading from one point
+      const f = new T.Group(); for (let i = -3; i <= 3; i++) add(f, SPH, i % 2 ? darker(c, 0.82) : c, [Math.sin(i * 0.36) * 0.17, Math.cos(i * 0.36) * 0.17, -Math.abs(i) * 0.006], [0.052, 0.19 - Math.abs(i) * 0.012, 0.05], [0, 0, -i * 0.36], { roughness: 0.4 });
+      add(f, SPH, 0xffffff, [0, 0.0, 0.05], 0.06, null, { roughness: 0.15 }); f.scale.setScalar(k); return f;
+    };
+    for (const [a, k] of [[0, 1.35], [0.5, 0.95], [-0.5, 0.95], [0.94, 0.7], [-0.94, 0.7]]) { const f = fan(k, c); f.position.set(Math.sin(a) * 0.92, 0.03, Math.cos(a) * 0.92); f.rotation.y = a; q.add(f); }
+    for (const a of [0.26, -0.26, 0.73, -0.73, 1.16, -1.16]) add(q, SPH, 0xffffff, [Math.sin(a) * 0.93, 0.05, Math.cos(a) * 0.93], 0.05, null, { roughness: 0.15 });
+  },
+  horn(g, c) {
+    const q = group(g); q.rotation.x = 0.42; add(q, cone(0.17, 1.05, 28), c, [0, 0.5, 0], null, null, { roughness: 0.35 });
+    const turns = []; for (let i = 0; i <= 60; i++) { const t = i / 60, r = 0.168 * (1 - t * 0.93), a = t * 26; turns.push(new T.Vector3(Math.cos(a) * r, t * 0.96, Math.sin(a) * r)); }
+    add(q, new T.TubeGeometry(new T.CatmullRomCurve3(turns), 160, 0.02, 6), 0xffc94d, [0, 0, 0], null, null, { roughness: 0.25, metalness: 0.3 });
+    [0xff8fc0, 0x9fd8ff, 0xffd86b, 0xc9a2f2, 0xff8fc0].forEach((k, i) => { const a = (i - 2) * 0.75, f = makeAccessory('flower', k); f.position.set(Math.sin(a) * 0.24, 0.02, Math.cos(a) * 0.24); f.rotation.set(-0.5, a, 0, 'YXZ'); f.scale.setScalar(0.72); q.add(f); });
+  },
   sunhat(g, c) {
     const S = 0xf6d58a, pr = [[0.6, 0.02], [0.9, 0.0], [1.18, -0.07], [1.27, -0.09], [1.27, -0.05], [1.18, -0.02], [0.9, 0.05], [0.64, 0.08], [0.61, 0.32], [0.52, 0.48], [0.3, 0.56], [0, 0.57]].map(p => new T.Vector2(...p));
     add(g, new T.LatheGeometry(pr, 44), new T.MeshStandardMaterial({ color: S, roughness: 0.9, side: T.DoubleSide })); for (const r of [0.8, 0.98, 1.14]) add(g, tor(r, 0.012), darker(S, 0.8), [0, r < 0.9 ? 0.065 : r < 1 ? 0.035 : -0.002, 0], null, [1.57, 0, 0]);
@@ -228,7 +249,13 @@ function makeGlasses(g, type, c, eyes) {
   }
   add(g, new T.TubeGeometry(new T.CatmullRomCurve3([[-X + 0.24, 0.05, 0.05], [0, 0.11, 0.09], [X - 0.24, 0.05, 0.05]].map(p => new T.Vector3(...p))), 12, 0.03, 8), c, [0, 0, 0], null, null, M);
 }
-BHS.makeWear = (type, c = WEAR[type].color, eyes = { x: 0.36 }) => { const g = new T.Group(); if (HATS[type]) HATS[type](g, c); else makeGlasses(g, type, c, eyes); return g; };
+function makePatch(g, c, eyes) {   // over one eye, with a strap right round the head
+  const Y = eyes.y ?? 0.06, Z = (eyes.z ?? 0.86) + 0.17, X = eyes.x, M = { roughness: 0.55 }, p = group(g, [X, 0, -0.03]); p.rotation.y = 0.36;
+  add(p, SPH, c, [0, 0, 0], [0.27, 0.28, 0.1], null, M); add(p, tor(0.262, 0.022), darker(c, c === 0x241c2c ? 2.2 : 0.7), [0, 0, 0.005], [1, 1.04, 1]); add(p, puffy(heartShape(0.1), 0.03), 0xfbf6ee, [0, 0.01, 0.1]);
+  const pts = []; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283, y = Y + 0.12 + (X - Math.sin(a)) * 0.34, r = Math.sqrt(1 - (y / HR[1]) ** 2) * 1.035; pts.push(new T.Vector3(Math.sin(a) * HR[0] * r, y - Y, Math.cos(a) * HR[2] * r - Z)); }
+  add(g, new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 80, 0.03, 8, true), c, [0, 0, 0], null, null, M);
+}
+BHS.makeWear = (type, c = WEAR[type].color, eyes = { x: 0.36 }) => { const g = new T.Group(); if (HATS[type]) HATS[type](g, c); else if (type === 'patch') makePatch(g, c, eyes); else makeGlasses(g, type, c, eyes); return g; };
 
 /* ---------- tools: working end at the origin, handle hanging down -y ---------- */
 const RB = [0xe8364f, 0xff8a1f, 0xffd22e, 0x4cb84f, 0x3b8de0, 0x8a4fd0];

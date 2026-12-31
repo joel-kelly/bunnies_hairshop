@@ -140,6 +140,38 @@ BHS.PICTURES = [
   { id: 'sundae', need: ['swirler', 'dye', 'clips'], start: 'long', f: h => { h.each((i, x, y) => { h.swirl[i] = 1; const pink = i % 3 === 0; paint(h, i, (t, c) => c.setHex(pink ? 0xff4f9a : 0xfbf6ee)); }); clip(h, 'cherry', 0xe0203a, [0, 1, 0]); h.acc[0].k = SEG; } },
   { id: 'crowned', need: ['curler', 'clips'], start: 'long', f: h => { h.each(i => { h.curl[i] = 0.9; }); clip(h, 'crown', 0xffc02e, [0, 0.97, 0.2]); h.acc[0].k = 2; } }
 ];
+/* ---------- dress-up parties ----------
+   Each has three wishes, ticked off while she works. q(h): 0..1, and 1 ticks it.
+   use: what tapping the wish picks up. f: the picture on the party's card.
+   The hat or glasses whose `prize` is the party's id can be borrowed during it and kept after winning. */
+const dyed = (h, name) => { const t = C(colorHex(name)); return avg(h, i => { let n = 0; for (let k = 2; k < P; k += 3) { const o = (i * P + k) * 3, N = i * 3; if (Math.hypot(h.col[o] - h.natural[N], h.col[o + 1] - h.natural[N + 1], h.col[o + 2] - h.natural[N + 2]) > 0.06 && isColor(h.col[o], h.col[o + 1], h.col[o + 2], t)) n++; } return n / 5; }); };
+const changed = h => avg(h, i => { let n = 0; for (let k = 2; k < P; k += 3) { const o = (i * P + k) * 3, N = i * 3; if (Math.hypot(h.col[o] - h.natural[N], h.col[o + 1] - h.natural[N + 1], h.col[o + 2] - h.natural[N + 2]) > 0.06) n++; } return n / 5; });
+const wearWish = (type, text) => ({ text, miss: text.toLowerCase(), use: { tool: 'dress', wear: type }, q: h => Object.values(h.wear).some(w => w && w.type === type) ? 1 : 0 });
+BHS.dyed = dyed;
+BHS.THEMES = [
+  { id: 'pirate', name: 'Pirate', title: 'a pirate', say: 'Ahoy! I am going to a party. Make me a pirate!', ok: 'Arrr! Now, who has seen my treasure?', prize: 'patch', start: 'long', card: 'dog', bg: '#9fd6ea',
+    wishes: [
+      wearWish('pirate', 'A pirate hat'),
+      { text: 'One big braid', miss: 'one big braid', use: { tool: 'braider', size: 2 }, q: h => clamp(Math.max(0, ...h.braids.filter(b => !b.bun).map(b => b.mem.length * (b.woven > 0.25 ? 1 : 0.4))) / 100) },
+      { text: 'A bright red stripe', miss: 'a bright red stripe', use: { tool: 'dye', colors: ['Red'] }, q: h => clamp(dyed(h, 'Red') / 0.045) }
+    ],
+    f: h => { h.each((i, x, y, z) => { if (x > 0.3 && x < 0.62 && z > -0.2) paint(h, i, (t, c) => c.setHex(0xe32636)); }); h.addBraid(-0.8, 0.1, 0.2, 1.1, 0.8, 0xffc02e); h.setWear('hat', { type: 'pirate', color: 0x241c2c, size: 1, turn: 0 }); h.setWear('glasses', { type: 'patch', color: 0x241c2c, size: 1, turn: 0 }); } },
+  { id: 'mermaid', name: 'Mermaid', title: 'a mermaid', say: 'It is a party under the sea! Make me a mermaid!', ok: 'Splish, splash! Now I only need a tail.', prize: 'tiara', start: 'long', card: 'cat', bg: '#a9ead9',
+    wishes: [
+      { text: 'Purple and mint hair', miss: 'purple and mint hair', use: { tool: 'dye', colors: ['Purple', 'Mint'] }, q: h => (clamp(dyed(h, 'Purple') / 0.2) + clamp(dyed(h, 'Mint') / 0.2)) / 2 },
+      { text: 'Wavy curls', miss: 'more wavy curls', use: { tool: 'curler', size: 2 }, q: h => clamp(avg(h, i => h.curl[i]) / 0.42) },
+      wearWish('tiara', 'A shell tiara')
+    ],
+    f: h => { h.each(i => { h.curl[i] = 0.8; paint(h, i, (t, c) => c.setHex(t < 0.45 ? 0x8a45d6 : 0x6fe0c0)); }); h.setWear('hat', { type: 'tiara', color: 0xff8fc0, size: 1, turn: 0 }); } },
+  { id: 'unicorn', name: 'Unicorn', title: 'a unicorn', say: 'I am off to a magic party. Make me a unicorn!', ok: 'I feel so magical! Neigh!', prize: 'horn', start: 'long', card: 'pig', bg: '#e3d2fb',
+    wishes: [
+      { text: 'Rainbow hair', miss: 'more rainbow hair', use: { tool: 'rainbow', size: 2 }, q: h => Math.min(clamp(colorsUsed(h) / 4), clamp(changed(h) / 0.35)) },
+      { text: 'Lots of glitter', miss: 'more glitter', use: { tool: 'glitter', size: 2 }, q: h => clamp(h.glit.length / 50) },
+      wearWish('horn', 'A unicorn horn')
+    ],
+    f: h => { h.each(i => paint(h, i, (t, c) => c.setHSL((t * h.len[i] * 0.75 + 0.02) % 1, 0.95, 0.6))); for (let i = 0; i < 80; i++) h.addGlitter(Math.random() * h.N | 0, 2 + (Math.random() * (P - 3) | 0)); h.setWear('hat', { type: 'horn', color: 0xfbf6ee, size: 1, turn: 0 }); } }
+];
+BHS.judgeTheme = (theme, h) => { const left = theme.wishes.filter(w => w.q(h) < 1); return { stars: 5 - Math.min(2, left.length), won: !left.length, line: left.length ? `I like it! I would love ${left[0].miss} too.` : theme.ok }; };
 // Compare against the picture, relative to how far off the client was to begin with.
 BHS.pictureGoals = (pic, before, target) => {
   const T = target, col = (A, B) => { let s = 0; for (let j = 0; j < A.length; j += 9) s += Math.min(1, Math.hypot(Math.sqrt(A[j]) - Math.sqrt(B[j]), Math.sqrt(A[j + 1]) - Math.sqrt(B[j + 1]), Math.sqrt(A[j + 2]) - Math.sqrt(B[j + 2]))); return s / (A.length / 9); };

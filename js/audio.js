@@ -30,6 +30,7 @@ S.weave = n => tone(330 * Math.pow(1.0595, [0, 4, 7, 12, 16, 19][n % 6]), 0, 0.1
 S.bell = () => { tone(1320, 0, 0.7, 'sine', 0.2); tone(1050, 0.16, 0.9, 'sine', 0.2); };
 S.coin = () => { tone(988, 0, 0.09, 'square', 0.08); tone(1319, 0.09, 0.35, 'square', 0.08); };
 S.happy = () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.24));
+S.ding = () => [784, 988, 1319].forEach((f, i) => tone(f, i * 0.07, 0.3, 'triangle', 0.24));
 S.meh = () => { tone(440, 0, 0.2, 'triangle', 0.22); tone(415, 0.22, 0.35, 'triangle', 0.22); };
 S.sad = () => [392, 370, 349, 294].forEach((f, i) => tone(f, i * 0.24, 0.32, 'triangle', 0.22, f * 0.94));
 S.hop = () => tone(220, 0, 0.14, 'sine', 0.2, 420);

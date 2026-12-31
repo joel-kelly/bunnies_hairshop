@@ -1,6 +1,6 @@
-# Handoff: next four features
+# Handoff: next features
 
-None of these are started. They came from looking at other salon games (store listings and reviews, not played); Joel chose them on 30 December 2026. The player is his young daughter, so big buttons, few words, and nobody leaves upset in Free cut.
+Only dress-up parties (2) are started. The ideas came from looking at other salon games (store listings and reviews, not played); Joel chose them on 30 December 2026. The player is his young daughter, so big buttons, few words, and nobody leaves upset in Free cut.
 
 Read `README.md` first for the code layout. The order below is a suggestion. Each feature should work as its own pull request.
 
@@ -20,12 +20,12 @@ Seen in Toca Hair Salon 4. After a haircut, pick a backdrop, take a picture, and
 - Progress is in `localStorage`, which is small and can throw. Keep pictures small, cap the album, and drop the oldest when full. IndexedDB is the roomier option.
 - To decide: poses as well as backdrops? Can she save a picture to the device?
 
-## 2. Themed challenges
-Seen in My Animal Hair Salon World. For example mermaid, pirate, alien, unicorn.
-- The smallest version is new lines in `BHS.REQUESTS`, scored by several goals each (see the `G` helpers in `js/requests.js`). A `mermaid` picture request already exists.
-- Free cut picks from the same lists, so new requests show up there too.
-- Hats and glasses now exist (`G.wear` scores them), so a pirate can have a hat. Better still after face paint and outfits.
-- To decide: a separate mode with prizes, or special clients mixed into the shop?
+## 2. More dress-up parties
+The mode is built, with pirate, mermaid and unicorn. Joel chose: its own mode, every party open from the start, prizes to keep. Let his daughter play these first.
+- Next ideas: alien (green hair, spikes, wobbly antennae), royal (curls, bun, crown clip), ice cream (swirl, pink hair, cherry). Butterfly and tiger suit face paint.
+- A party is one entry in `BHS.THEMES` (`js/requests.js`) plus a prize in `BHS.WEAR` with `prize: '<party id>'`. Tool sizes, colours and the hat to pick up go in each wish's `use`.
+- Three wishes, three different tools, one silly thing you can spot at a glance. Big hats flatten hair, so don't pair them with spikes, swirls or top buns. Small things on the head can be `open: true`, which leaves the hair alone.
+- Every wish must start at 0 on all nine animals (watch natural hair colours), and `f`, the card picture, should score all three. Pointy ears leave fewer locks at the sides.
 
 ## 3. Face paint and outfits
 Seen in Toca Hair Salon 4, where the face paint washes off.
@@ -45,10 +45,11 @@ Seen in Toca Hair Salon 3 and 4. This is the biggest change.
 There are no automated tests. The last session used Playwright with Chromium:
 - `BHS.game.freeze(true)` then `BHS.game.stepFrame()` moves the game forward one frame at a time.
 - `BHS.game.force = 'ballet'` picks a request by id; then set `BHS.game.mode` and call `BHS.game.serve()`.
+- Parties: set `BHS.game.mode = 'theme'` and `BHS.game.theme = BHS.THEMES[0]`, then `BHS.game.serve()`. `BHS.game.ticks` shows which wishes are done.
 - `BHS.judge(BHS.game.client.hair, BHS.game.goals)` gives the score.
 - Without a graphics card, drawing is very slow. Swap `BHS.game.renderer.render` for an empty function while stepping, then restore it before a screenshot.
 - Look at the tool icons too. The first bun icon looked like a poop emoji.
 
-Buns and ponytails were tested this way at one screen size with mouse taps. Hats and glasses were tested at desktop, phone and 800x480 sizes with simulated taps. Neither has been tried on a real phone, tablet or Raspberry Pi.
+Buns and ponytails were tested this way at one screen size with mouse taps. Hats and glasses were tested at desktop, phone and 800x480 sizes with simulated taps. Dress-up parties were played through at desktop size with simulated drags, and looked at on phone and 800x480 sizes. None of these has been tried on a real phone, tablet or Raspberry Pi.
 
 When a feature is finished, delete its section here. When all four are done, delete this file.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Bunnies Hair Shop</title>
-<meta name="claude:search" content="A 3D hair salon game for kids. You play a hairdresser bunny who cuts, dyes, curls and braids the hair of animal clients, then shows them a mirror for a star rating and a tip. Bright toy-like salon with a spinning chair and a tray of 21 tools. Has a free cut mode with every tool and a shop mode where tips buy new tools. Pressing backtick pauses the game to leave feedback notes. Also: hairdresser simulator, barber game, animal salon.">
+<meta name="claude:search" content="A 3D hair salon game for kids. You play a hairdresser bunny who cuts, dyes, curls and braids the hair of animal clients, then shows them a mirror for a star rating and a tip. Bright toy-like salon with a spinning chair and a tray of 21 tools. Has dress-up parties with three wishes and a prize (pirate, mermaid, unicorn), a free cut mode with every tool and a shop mode where tips buy new tools. Pressing backtick pauses the game to leave feedback notes. Also: hairdresser simulator, barber game, animal salon.">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -18,6 +18,7 @@
     <p id="loading">Sweeping the floor and warming up the dryer.</p>
     <div class="modes" hidden>
       <button id="play-shop" class="big"><b>Open the shop</b><span id="shop-sub">Earn tips, buy new tools</span></button>
+      <button id="play-theme" class="big party"><b>Dress-up party</b><span id="theme-sub">Three wishes, one prize</span></button>
       <button id="play-free" class="big alt"><b>Free cut</b><span>Every tool, no money</span></button>
     </div>
     <div class="furs" hidden><span>Your bunny</span><div id="furs"></div></div>
@@ -28,6 +29,7 @@
   <div id="ask" class="card">
     <button id="photo" aria-label="Look at the picture closely" hidden><img alt="The hairstyle your client wants, from the front and the back"></button>
     <div><b id="who"></b><p id="say"></p></div>
+    <div id="wishes" role="group" aria-label="Wishes. Tap one to pick up the right tool."></div>
   </div>
   <div id="top">
     <button id="money" class="pill" aria-label="Your money. Open the tool shop."><i class="coin"></i><span id="cash">0</span></button>
@@ -67,9 +69,17 @@
       <h2 id="r-name"></h2>
       <div id="r-stars" role="img"></div>
       <p id="r-line"></p>
+      <p id="r-prize" hidden><img alt=""><span></span></p>
       <p id="r-tip"><i class="coin"></i><span></span></p>
       <div class="row"><button id="r-fix" class="pill">Let me fix it</button><button id="r-shop" class="pill">Buy tools</button><button id="r-next" class="go">Next client</button></div>
     </div>
+  </div>
+</section>
+
+<section id="themes" class="sheet" hidden>
+  <div class="card">
+    <header><h2>Dress-up party</h2><button id="t-close" class="pill">Home</button></header>
+    <div id="cards"></div>
   </div>
 </section>
 
