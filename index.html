@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Bunnies Hair Shop</title>
-<meta name="claude:search" content="A 3D hair salon game for kids. You play a hairdresser bunny who cuts, dyes, curls and braids the hair of animal clients, then shows them a mirror for a star rating and a tip. Bright toy-like salon with a spinning chair and a tray of 21 tools. Has dress-up parties with three wishes and a prize (pirate, mermaid, unicorn), a free cut mode with every tool and a shop mode where tips buy new tools. Pressing backtick pauses the game to leave feedback notes. Also: hairdresser simulator, barber game, animal salon.">
+<meta name="claude:search" content="A 3D hair salon game for kids. You play a hairdresser bunny who cuts, dyes, curls and braids the hair of animal clients, then shows them a mirror for a star rating and a tip. Bright toy-like salon with a spinning chair and a tray of 21 tools. Has dress-up parties with three wishes and a prize (pirate, mermaid, unicorn), a free cut mode with every tool a shop mode where tips buy new tools, and a photo booth with backdrops, poses and an album. Pressing backtick pauses the game to leave feedback notes. Also: hairdresser simulator, barber game, animal salon.">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -23,6 +23,7 @@
     </div>
     <div class="furs" hidden><span>Your bunny</span><div id="furs"></div></div>
   </div>
+  <button id="open-album" class="print" hidden><img alt=""><span>Photo album</span></button>
 </section>
 
 <div id="hud" hidden>
@@ -64,7 +65,7 @@
 
 <section id="result" class="sheet" hidden>
   <div class="card">
-    <div class="shot"><img id="r-photo" alt="Your finished haircut, front and back"></div>
+    <div class="shot"><img id="r-photo" alt="Your finished haircut, front and back"><button id="r-pic" class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1.6 2.5H20A2 2 0 0122 8.5V18a2 2 0 01-2 2H4a2 2 0 01-2-2V8.5A2 2 0 014 6.5h3.4z" fill="currentColor"/><circle cx="12" cy="13" r="4.2" fill="#fff"/><circle cx="12" cy="13" r="2.2" fill="currentColor"/></svg>Take a photo</button></div>
     <div class="txt">
       <h2 id="r-name"></h2>
       <div id="r-stars" role="img"></div>
@@ -73,6 +74,34 @@
       <p id="r-tip"><i class="coin"></i><span></span></p>
       <div class="row"><button id="r-fix" class="pill">Let me fix it</button><button id="r-shop" class="pill">Buy tools</button><button id="r-next" class="go">Next client</button></div>
     </div>
+  </div>
+</section>
+
+<section id="booth" aria-label="Photo booth" hidden>
+  <div id="finder">
+    <canvas id="b-front" width="640" height="640" aria-hidden="true"></canvas><div id="flash"></div>
+    <button data-b="left" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1-1 5M4 4v5.5h5.5"/></svg></button>
+    <button data-b="right" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="M19 9a8 8 0 1 0 1 5M20 4v5.5h-5.5"/></svg></button>
+  </div>
+  <div id="b-side">
+    <div id="poses" role="group" aria-label="Poses"></div>
+    <div id="backs" role="group" aria-label="Backdrops"></div>
+    <div id="b-row"><button id="b-album" class="print" aria-label="Photo album" hidden><img alt=""></button><button id="snap" aria-label="Take the photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1.6 2.5H20A2 2 0 0122 8.5V18a2 2 0 01-2 2H4a2 2 0 01-2-2V8.5A2 2 0 014 6.5h3.4z" fill="currentColor"/><circle cx="12" cy="13" r="4.2" fill="#ff7a1a"/><circle cx="12" cy="13" r="2.2" fill="currentColor"/></svg></button><button id="b-done" class="pill">Done</button></div>
+  </div>
+</section>
+
+<section id="album" class="sheet" hidden>
+  <div class="card">
+    <header><h2>Photo album</h2><button id="a-close" class="pill">Close</button></header>
+    <p id="a-none" hidden>No photos yet. Finish a haircut, then take one.</p>
+    <div id="prints"></div>
+  </div>
+</section>
+<section id="picture" class="sheet" hidden>
+  <div class="card">
+    <div class="big-print"><button id="p-prev" aria-label="Newer photo"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><img id="p-img" alt=""><button id="p-next" aria-label="Older photo"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>
+    <h2 id="p-name"></h2>
+    <div class="row"><button id="p-bin" class="pill">Throw away</button><a id="p-save" class="pill">Save a copy</a><button id="p-close" class="go">Back</button></div>
   </div>
 </section>
 
@@ -97,6 +126,7 @@
 <script src="js/audio.js"></script>
 <script src="js/models.js"></script>
 <script src="js/requests.js"></script>
+<script src="js/booth.js"></script>
 <script src="js/game.js"></script>
 <script src="js/dev.js"></script>
 </body>
