@@ -86,7 +86,7 @@ function icon(obj, bg, zoom = 1, y = -0.42) {
 function portrait(cl, bg = '#ffd9a8') {
   const [c, x] = sheet(840, 420), { root, head } = cl, parent = root.parent, keep = [root.position.clone(), root.rotation.clone(), head.rotation.clone(), cl.cape.visible], h = cl.hair, m0 = h.lastM.clone(), p0 = h.p.slice();
   booth.add(root, h.group); root.position.set(0, 0, 0); head.rotation.set(0, 0, 0); cl.cape.visible = true;
-  const tall = h.swirl.reduce((a, b) => a + b, 0) / h.N > 0.3 ? 0.55 : 0;
+  const tall = h.swirl.reduce((a, b) => a + b, 0) / h.N > 0.3 || h.wear.hat ? 0.55 : 0;
   [0.38, Math.PI - 0.5].forEach((a, i) => { root.rotation.set(0, a, 0); root.updateMatrixWorld(true); h.settle(head.matrixWorld); shotCam.position.set(0, 2.5 + tall * .4, 7.6 + tall * 1.6); shotCam.lookAt(0, 1.75 + tall * .6, 0); shoot(420, bg, x, i * 420); });
   if (parent) parent.add(root); else booth.remove(root); scene.add(h.group); root.position.copy(keep[0]); root.rotation.copy(keep[1]); head.rotation.copy(keep[2]); cl.cape.visible = keep[3];
   root.updateWorldMatrix(true, true); h.settle(head.matrixWorld);
@@ -94,7 +94,7 @@ function portrait(cl, bg = '#ffd9a8') {
 }
 
 /* ---------- state ---------- */
-const G = window.BHS.game = { mode: 'title', phase: 'title', tool: null, size: 1, color: 0xff4f9a, clip: 'bow', clipColor: 0xff4f9a, client: null, req: null, goals: [], undo: [], zoom: 1, recent: [] };
+const G = window.BHS.game = { mode: 'title', phase: 'title', tool: null, size: 1, color: 0xff4f9a, clip: 'bow', clipColor: 0xff4f9a, client: null, req: null, goals: [], undo: [], zoom: 1, recent: [], dress: 'party' };
 const view = { x: 0, y: 3.3, d: 10, h: 0.42, tx: 0, td: 10 };
 const BRUSH = [0.16, 0.3, 0.52];
 let clock = 0, run = 0; const timers = [];
@@ -108,6 +108,7 @@ const models = {}, icons = {};
 function buildIcons() {
   for (const t of TOOLS) { models[t.id] = BHS.makeTool(t.id); icons[t.id] = icon(models[t.id], t.bg); }
   for (const c of BHS.CLIPS) icons['c-' + c] = icon(BHS.makeAccessory(c, { bow: 0xff4f9a, flower: 0xffffff, star: 0xffc02e, butterfly: 0x3b8de0 }[c]), '#ffe9d6', 0.95);
+  for (const w in BHS.WEAR) icons['w-' + w] = icon(BHS.makeWear(w), '#ffe9d6', BHS.WEAR[w].slot === 'hat' ? 1 : 1.15);
 }
 function chooseTool(id) {
   G.tool = TOOLS.find(t => t.id === id); held.clear(); const m = models[id]; m.position.set(0, 0, 0); held.add(m);
@@ -118,14 +119,36 @@ function tintTool() { models.dye.userData.tint(G.color); models.clips.userData.s
 const button = (cls, label, on, inner = '', style = '') => `<button class="${cls}" aria-label="${label}" aria-pressed="${on}" style="${style}">${inner}</button>`;
 function drawOptions() {
   const id = G.tool.id, o = $('opts'); let h = '';
-  if (id !== 'clips') h += ['Small', 'Medium', 'Large'].map((n, i) => button('size', n + ' size', i === G.size, `<i class="dot" style="width:${9 + i * 8}px;height:${9 + i * 8}px"></i>`)).join('');
+  if (id !== 'clips' && id !== 'dress') h += ['Small', 'Medium', 'Large'].map((n, i) => button('size', n + ' size', i === G.size, `<i class="dot" style="width:${9 + i * 8}px;height:${9 + i * 8}px"></i>`)).join('');
   if (id === 'clips') h += BHS.CLIPS.map(c => button('clip', c, c === G.clip, `<img alt="" src="${icons['c-' + c]}">`)).join('');
-  if (id === 'dye' || (id === 'clips' && ['bow', 'flower', 'star', 'butterfly'].includes(G.clip))) h += '<span class="gap"></span>' + BHS.COLORS.map(([n, c]) => button('swatch', n, c === (id === 'dye' ? G.color : G.clipColor), '', `background:#${c.toString(16).padStart(6, '0')}`)).join('');
+  if (id === 'dress') h += Object.entries(BHS.WEAR).map(([w, W]) => button('wear' + (wearing(w) ? ' on' : ''), W.name, wearing(w) && w === G.dress, `<img alt="" src="${icons['w-' + w]}">`)).join('');
+  const worn = id === 'dress' && wearing(G.dress); $('fit').hidden = !worn;
+  if (id === 'dye' || worn || (id === 'clips' && ['bow', 'flower', 'star', 'butterfly'].includes(G.clip))) h += '<span class="gap"></span>' + BHS.COLORS.map(([n, c]) => button('swatch', n, c === (id === 'dye' ? G.color : worn ? worn.color : G.clipColor), '', `background:#${c.toString(16).padStart(6, '0')}`)).join('');
   const s = o.scrollLeft; o.innerHTML = h; o.scrollLeft = s;
   o.querySelectorAll('.size').forEach((b, i) => b.onclick = () => { G.size = i; drawOptions(); });
   o.querySelectorAll('.clip').forEach((b, i) => b.onclick = () => { G.clip = BHS.CLIPS[i]; drawOptions(); tintTool(); });
-  o.querySelectorAll('.swatch').forEach((b, i) => b.onclick = () => { if (id === 'dye') G.color = BHS.COLORS[i][1]; else G.clipColor = BHS.COLORS[i][1]; drawOptions(); tintTool(); });
+  o.querySelectorAll('.wear').forEach((b, i) => b.onclick = () => pickWear(Object.keys(BHS.WEAR)[i]));
+  o.querySelectorAll('.swatch').forEach((b, i) => b.onclick = () => { if (id === 'dress') return changeWear(w => { w.color = BHS.COLORS[i][1]; }); if (id === 'dye') G.color = BHS.COLORS[i][1]; else G.clipColor = BHS.COLORS[i][1]; drawOptions(); tintTool(); });
 }
+
+/* ---------- hats and glasses: one of each, worn by the head rather than pinned to hair ---------- */
+const wearing = type => { const w = G.client && G.client.hair.wear[BHS.WEAR[type].slot]; return w && w.type === type ? w : null; };
+const remember = () => { G.undo.push(G.client.hair.save()); if (G.undo.length > 25) G.undo.shift(); $('undo').disabled = false; };
+function boing(slot) { const w = G.client.hair.wear[slot]; if (w && !calm) flow(() => tween(0.35, u => w.mesh.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.14))); }
+function putOn(type) { const { slot, color } = BHS.WEAR[type]; remember(); G.dress = type; G.client.hair.setWear(slot, { type, color, size: 1, turn: 0 }); sound.pop(); boing(slot); drawOptions(); }
+function takeOff(type) {   // the buttons then move on to whatever is still worn
+  const h = G.client.hair, { slot } = BHS.WEAR[type]; remember(); h.setWear(slot, null); const left = h.wear.hat || h.wear.glasses; G.dress = left ? left.type : type; sound.click(); drawOptions();
+}
+// With both on, tapping the other one first picks it, so it can be resized.
+function pickWear(type) { if (G.phase !== 'style') return; if (!wearing(type)) putOn(type); else if (G.dress !== type) { G.dress = type; sound.click(); boing(BHS.WEAR[type].slot); drawOptions(); } else takeOff(type); }
+function changeWear(f) { const w = G.phase === 'style' && wearing(G.dress); if (!w) return; const { slot } = BHS.WEAR[G.dress], q = { type: w.type, color: w.color, size: w.size, turn: w.turn }; f(q); if (q.size === w.size && q.turn === w.turn && q.color === w.color) return; remember(); G.client.hair.setWear(slot, q); sound.click(); drawOptions(); }
+document.querySelectorAll('#fit button').forEach(b => b.onclick = () => { const a = b.dataset.f; changeWear(w => {
+  if (a === 'big' || a === 'small') w.size = clamp(Math.round(w.size * 10 + (a === 'big' ? 1 : -1)) / 10, 0.7, 1.4);
+  else { const way = a === 'left' ? 1 : -1; if (BHS.WEAR[w.type].spin) w.turn += way * -0.5236; else w.turn = clamp(w.turn + way * 0.15 * (Math.cos(chair.rot) < 0 ? -1 : 1), -0.75, 0.75); }   // left is left from behind too
+}); });
+const ray = new T.Raycaster(), wornAt = (x, y) => { ray.setFromCamera(new T.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera); const h = G.client.hair; return Object.values(h.wear).filter(Boolean).map(w => ({ w, hit: ray.intersectObject(w.mesh, true)[0] })).filter(q => q.hit).sort((a, b) => a.hit.distance - b.hit.distance).map(q => q.w.type)[0]; };
+function tapHead(x, y) { const on = wornAt(x, y); if (on) takeOff(on); else if (!wearing(G.dress) && ray.intersectObject(G.client.head, true).length) putOn(G.dress); }
+
 const owned = () => G.mode === 'free' ? TOOLS.map(t => t.id) : save.owned;
 function drawTray() {
   $('tray').innerHTML = TOOLS.filter(t => owned().includes(t.id)).map(t => `<button data-t="${t.id}" aria-label="${t.name}" title="${t.name}" aria-pressed="false"><img alt="" src="${icons[t.id]}"></button>`).join('');
@@ -205,17 +228,18 @@ function useTool(dt, first) {
 const sweepHair = () => ({ x: ptr.at.x, y: ptr.at.y, z: ptr.at.z, r: 0.22 + brush() * 0.9, dx: 0, dy: 0, dz: 0, pull: 0, t: clock, vx: ptr.vel.x, vy: ptr.vel.y, vz: ptr.vel.z, drag: !ptr.down ? 12 : G.tool.id === 'comb' ? 48 : 22 });
 
 /* ---------- pointer: on hair = tool, anywhere else = turn and lift the chair ---------- */
-const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), vel: V(), lx: -1, ly: -1, at: V(), pk: null, inv: new T.Matrix4(), next: 0, held: 0, touch: false }, fingers = new Map(); let spin = null, pinch = 0;
+const ptr = { x: -1, y: -1, on: false, down: false, first: false, drag: V(), vel: V(), lx: -1, ly: -1, at: V(), pk: null, inv: new T.Matrix4(), next: 0, held: 0, touch: false }, fingers = new Map(); let spin = null, pinch = 0, tap = null;
 const ring = document.createElement('div'); ring.style.cssText = 'position:fixed;left:0;top:0;border:3px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1.5px rgba(58,23,48,.5);display:none'; document.body.insertBefore(ring, $('title'));
-const brush = () => { const id = G.tool.id; return id === 'clips' ? 0.16 : id === 'scissors' ? [0.1, 0.18, 0.3][G.size] : BRUSH[G.size]; };
+const brush = () => { const id = G.tool.id; return id === 'clips' || id === 'dress' ? 0.16 : id === 'scissors' ? [0.1, 0.18, 0.3][G.size] : BRUSH[G.size]; };
 const lookUnder = () => { ptr.pk = G.phase === 'style' ? G.client.hair.pick(camera, ptr.x, ptr.y, innerWidth, innerHeight, brush(), G.tool.id === 'scissors' ? 0.3 : 0.45) : null; if (ptr.pk && ptr.pk.near) { const n = ptr.pk.near; G.client.hair.anchor(n.b ? { b: n.b.id, k: n.k } : n, ptr.at); } return ptr.pk && ptr.pk.any; };
 const endStroke = () => { if (ptr.down && ptr.braid) { if (ptr.braid.woven < 0.1) ptr.braid.woven = 0; else sound.pop(); ptr.braid.dirty = true; G.client.hair.awake = 1; ptr.braid = null; } ptr.down = false; };
 canvas.addEventListener('pointerdown', e => {
   sound.start(); fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch { }
   if (G.phase !== 'style') return;
-  if (fingers.size > 1) { if (ptr.down && ptr.held < 0.25) undo(); endStroke(); spin = null; pinch = 0; return; }
+  if (fingers.size > 1) { if (ptr.down && ptr.held < 0.25) undo(); endStroke(); spin = tap = null; pinch = 0; return; }
   ptr.x = e.clientX; ptr.y = e.clientY; ptr.touch = e.pointerType !== 'mouse';
-  if (e.button === 0 && lookUnder()) { G.undo.push(G.client.hair.save()); if (G.undo.length > 25) G.undo.shift(); $('undo').disabled = false; Object.assign(ptr, { down: true, first: true, on: true, next: 0, held: 0 }); ptr.drag.set(0, 0, 0); }
+  tap = e.button === 0 && G.tool.id === 'dress' ? [e.clientX, e.clientY] : null;   // hats: a tap dresses, any drag turns the chair
+  if (e.button === 0 && !tap && lookUnder()) { remember(); Object.assign(ptr, { down: true, first: true, on: true, next: 0, held: 0 }); ptr.drag.set(0, 0, 0); }
   else { spin = [e.clientX, e.clientY]; canvas.classList.add('drag'); }
 });
 canvas.addEventListener('pointermove', e => {
@@ -223,11 +247,12 @@ canvas.addEventListener('pointermove', e => {
   if (f && fingers.size > 1) {   // two fingers: turn, lift and zoom
     turn((e.clientX - f[0]) / 2, (e.clientY - f[1]) / 2); fingers.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) G.zoom = clamp(G.zoom * d / pinch, 0.7, 2); pinch = d; return;
   }
-  if (spin) { turn(e.clientX - spin[0], e.clientY - spin[1]); spin = [e.clientX, e.clientY]; }
+  if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 10) tap = null;
+  if (spin && !tap) { turn(e.clientX - spin[0], e.clientY - spin[1]); spin = [e.clientX, e.clientY]; }
   if (ptr.down) { const s = view.d * 2 * Math.tan(camera.fov * Math.PI / 360) / innerHeight; ptr.drag.add(V((e.clientX - ptr.x) * s, -(e.clientY - ptr.y) * s, 0).applyQuaternion(camera.quaternion)); }
   ptr.x = e.clientX; ptr.y = e.clientY; ptr.touch = e.pointerType !== 'mouse';
 });
-const up = e => { fingers.delete(e.pointerId); pinch = 0; if (ptr.first && G.phase === 'style') { step.first(); } endStroke(); spin = null; canvas.classList.remove('drag'); if (e.pointerType !== 'mouse') ptr.x = -1; };
+const up = e => { fingers.delete(e.pointerId); pinch = 0; if (ptr.first && G.phase === 'style') { step.first(); } if (tap && e.type === 'pointerup' && G.phase === 'style' && G.tool.id === 'dress') tapHead(...tap); tap = null; endStroke(); spin = null; canvas.classList.remove('drag'); if (e.pointerType !== 'mouse') ptr.x = -1; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => { if (!ptr.down) ptr.x = -1; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => { e.preventDefault(); G.zoom = clamp(G.zoom * Math.exp(-e.deltaY * 0.001), 0.7, 2); }, { passive: false });
@@ -241,13 +266,13 @@ addEventListener('pointerup', () => heldBtn = null); addEventListener('pointerca
 const keys = new Set(), KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
 addEventListener('keydown', e => { if (G.phase !== 'style' || e.target.closest('#tray,#opts')) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === 'z') undo(); else if (k === 'r' && !e.repeat) lean(); else if (k === '[' || k === ']') { G.size = clamp(G.size + (k === ']' ? 1 : -1), 0, 2); drawOptions(); } else if (KEYS[k]) { keys.add(KEYS[k]); e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]));
-function undo() { const s = G.undo.pop(); if (!s) return; ptr.braid = null; G.client.hair.load(s); $('undo').disabled = !G.undo.length; sound.pop(); }
+function undo() { const s = G.undo.pop(); if (!s) return; ptr.braid = null; G.client.hair.load(s); $('undo').disabled = !G.undo.length; sound.pop(); if (G.tool.id === 'dress') { const w = G.client.hair.wear; if (!wearing(G.dress) && (w.hat || w.glasses)) G.dress = (w.hat || w.glasses).type; drawOptions(); } }
 
 /* ---------- clients ---------- */
 let sayT = 0; function say(text, secs = 2.4) { const b = $('bubble'); b.textContent = text; b.hidden = false; sayT = clock + secs; }
 function newClient(species) {
   const kinds = Object.keys(BHS.SPECIES).filter(s => !G.lastSpecies || !G.lastSpecies.includes(s)), sp = species || pickOne(kinds); G.lastSpecies = [...(G.lastSpecies || []), sp].slice(-4);
-  const c = BHS.makeClient(sp); c.hair = new BHS.Hair(scene, BHS.earSpots(sp)); c.head.add(c.hair.cap); c.droop = 0; return c;
+  const c = BHS.makeClient(sp); c.hair = new BHS.Hair(scene, BHS.earSpots(sp)); c.hair.eyes = c.eyes; c.head.add(c.hair.cap, c.hair.worn); c.droop = 0; return c;
 }
 function removeClient() { const c = G.client; if (!c) return; c.hair.dispose(); c.root.removeFromParent(); G.client = null; }
 function chooseRequest() {

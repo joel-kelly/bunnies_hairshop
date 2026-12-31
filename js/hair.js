@@ -18,6 +18,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // Lowest scalp height at a direction: high on the forehead, low at the nape.
 const hairline = (x, z) => 0.5 - 0.88 * (1 - z / (Math.hypot(x, z) || 1)) / 2;
 
+const bunSize = b => clamp(0.072 * Math.cbrt(b.mem.length * b.len), 0.17, 0.46);
+
 // Sweep a ring along `n` points. Writes positions + normals at vertex offset vo.
 const COS = {}, SIN = {};
 for (const r of [5, 6, 7, 8, 10]) { COS[r] = []; SIN[r] = []; for (let i = 0; i < r; i++) { COS[r].push(Math.cos(i / r * 6.28318)); SIN[r].push(Math.sin(i / r * 6.28318)); } }
@@ -72,7 +74,7 @@ function strandMaterial(u) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = `attribute vec4 strand;attribute vec2 rnd;uniform sampler2D tPos,tNor,tCol,tCurl;uniform mat4 toHead,fromHead;uniform float thick;varying vec3 vC,vT,vW,vO;varying float vSh;
+    s.vertexShader = `attribute vec4 strand;attribute vec2 rnd;uniform sampler2D tPos,tNor,tCol,tCurl;uniform mat4 toHead,fromHead;uniform float thick;uniform vec4 hat;uniform vec2 hatR;varying vec3 vC,vT,vW,vO;varying float vSh;
 vec4 at(sampler2D s,float k){float a=floor(min(k,${SEG - 1}.));int r=int(strand.x+.5);return mix(texelFetch(s,ivec2(int(a),r),0),texelFetch(s,ivec2(int(a)+1,r),0),k-a);}
 vec3 pt(int k){return texelFetch(tPos,ivec2(clamp(k,0,${SEG}),int(strand.x+.5)),0).xyz;}
 vec3 curveAt(float k,out vec3 T){float a=floor(min(k,${SEG - 1}.)),t=k-a;int i=int(a);vec3 p0=pt(i-1),p1=pt(i),p2=pt(i+1),p3=pt(i+2);vec3 c1=p2-p0,c2=2.*p0-5.*p1+4.*p2-p3,c3=3.*p1-p0-3.*p2+p3;T=c1+2.*c2*t+3.*c3*t*t;return .5*(2.*p1+c1*t+c2*t*t+c3*t*t*t);}
@@ -91,6 +93,8 @@ vec2 d=strand.yz*spread;float ph=strand.w*6.283;
 d+=vec2(sin(s*5.+ph),cos(s*4.+ph*2.))*.014*min(1.,s*2.);
 vec3 W=A0+e1*d.x+e2*d.y;
 vec3 hl=(toHead*vec4(W,1.)).xyz;float hr=length(hl);if(hr<1.012){hl*=(1.012+.01*rnd.x)/hr;W=(fromHead*vec4(hl,1.)).xyz;}
+// under a hat: flat against the head, or down below the brim (the same rule as Hair.tuck)
+vec3 hq=hl*vec3(${HR.map(v => v.toFixed(2))});float hh=dot(hq,hat.xyz)-hat.w;if(hh>0.){float ro=length(hq-hat.xyz*(hh+hat.w));if(ro<hatR.y){if(ro<hatR.x)hl*=min(1.,1.045/length(hl));else hl=(hq-hat.xyz*hh)/vec3(${HR.map(v => v.toFixed(2))});W=(fromHead*vec4(hl,1.)).xyz;}}
 vec3 mass=normalize(W-(fromHead*vec4(0.,-.25,0.,1.)).xyz);
 vec3 clump=mix(e1*strand.y+e2*strand.z,ring*1.25,cu*smoothstep(.05,.35,s));
 vec3 O=normalize(mass+clump*(.4+.45*cu));O=normalize(O-T*dot(O,T)*.55);
@@ -149,6 +153,8 @@ class Hair {
     this.dirty = new Uint8Array(N).fill(1);
     this.braids = []; this.nextBraid = 1;
     this.acc = []; this.glit = [];
+    this.worn = new THREE.Group(); this.wear = { hat: null, glasses: null }; this.hat = null; this.eyes = { x: 0.36, y: 0.06, z: 0.86 };   // caller parents `worn` to the head
+    this.hatU = { value: new THREE.Vector4(0, 1, 0, 99) }; this.hatR = { value: new THREE.Vector2() };
     this.grav = [0, -1, 0];
     this.awake = 1; this.colorDirty = true;
     this.lastM = new THREE.Matrix4();
@@ -197,7 +203,7 @@ class Hair {
     for (let i = 0; i < M; i++) { const q = Math.floor(i / N), an = q * 2.4 + Math.random(), d = Math.sqrt((q * 0.7549 + 0.4 + Math.random() * 0.15) % 1); a.set([i % N, Math.cos(an) * d, Math.sin(an) * d, Math.random()], i * 4); b.set([Math.random(), Math.random()], i * 2); }
     g.setAttribute('strand', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('rnd', new THREE.InstancedBufferAttribute(b, 2)); g.instanceCount = M;
     this.thick = { value: 1 }; this.toHead = { value: new THREE.Matrix4() }; this.fromHead = { value: new THREE.Matrix4() };
-    this.fine = new THREE.Mesh(g, strandMaterial({ tPos: { value: this.tex.pos }, tNor: { value: this.tex.nor }, tCol: { value: this.tex.col }, tCurl: { value: this.tex.curl }, toHead: this.toHead, fromHead: this.fromHead, thick: this.thick }));
+    this.fine = new THREE.Mesh(g, strandMaterial({ tPos: { value: this.tex.pos }, tNor: { value: this.tex.nor }, tCol: { value: this.tex.col }, tCurl: { value: this.tex.curl }, toHead: this.toHead, fromHead: this.fromHead, thick: this.thick, hat: this.hatU, hatR: this.hatR }));
     this.fine.frustumCulled = false; this.fine.receiveShadow = true; this.group.add(this.fine); this.setDetail(BHS.hairDetail);
   }
   // Fewer, thicker strands for slower machines. share: 0..1 of the full count.
@@ -269,7 +275,7 @@ class Hair {
           const r = Math.hypot(x / HR[0], y / HR[1], z / HR[2]) || 1, sh = 0.985 + 0.06 * Math.sin(Math.min(1, t * 2.5) * 1.57) + t * 0.09;
           const f = sh / r; const q = oo + k * 3; out[q] = x * f; out[q + 1] = y * f; out[q + 2] = z * f;
         }
-        return;
+        this.tuckAll(out, oo, P); return;
       }
       this.braidOf[i] = -1;
     }
@@ -294,6 +300,62 @@ class Hair {
         const q = oo + k * 3; out[q] = lerp(out[q], x, sw); out[q + 1] = lerp(out[q + 1], y, sw); out[q + 2] = lerp(out[q + 2], z, sw);
       }
     }
+    this.tuckAll(out, oo, P, sw > 0.3 ? 9 : 0);   // a swirl would climb over the hat, so all of it stays below
+  }
+
+  /* ---------- hats and glasses ---------- */
+  // w: { type, color, size, turn }, or null to take it off.
+  setWear(slot, w) {
+    const old = this.wear[slot]; if (old) this.worn.remove(old.mesh);
+    this.wear[slot] = null;
+    if (w) { const mesh = new THREE.Group(), item = BHS.makeWear(w.type, w.color, this.eyes); mesh.add(item); this.worn.add(mesh); this.wear[slot] = { ...w, mesh, item }; }
+    this.fitWear(slot);
+  }
+  // Put it in place for its size and turn. A wider hat sits further down the head.
+  fitWear(slot) {
+    const w = this.wear[slot], W = w && BHS.WEAR[w.type];
+    if (slot === 'glasses') { if (w) { w.mesh.position.set(0, this.eyes.y, this.eyes.z + 0.17); w.mesh.rotation.z = w.turn; w.item.scale.setScalar(w.size); } return; }
+    this.hat = null;
+    if (w) {   // it tilts round the middle of the head, so it stays on
+      const t = W.spin ? 0 : w.turn, u = [-Math.sin(t), Math.cos(t), 0], r = W.r * w.size, top = Math.hypot(u[0] * HR[0], u[1] * HR[1]) * 1.07;
+      const b = Math.max(0.42, top * Math.sqrt(Math.max(0, 1 - (r / 1.07) ** 2)));
+      this.hat = { u, b, r, brim: W.brim * w.size }; w.mesh.rotation.z = t; w.item.position.y = b; w.item.rotation.y = W.spin ? w.turn : 0; w.item.scale.setScalar(w.size);
+    }
+    const h = this.hat; if (h) { this.hatU.value.set(...h.u, h.b); this.hatR.value.set(h.r, h.brim); } else this.hatU.value.w = 99;
+    for (const b of this.braids) { this.placeBraid(b); b.fresh = true; }
+    this.touchAll();
+  }
+  // Keep a head-space point out of the hat: flat against the head inside it, or down
+  // below the brim. Returns how far down it went, or -1 if nothing had to move.
+  tuck(a, o, brim = this.hat.brim) {
+    const { u, b, r } = this.hat, x = a[o], y = a[o + 1], z = a[o + 2], h = x * u[0] + y * u[1] + z * u[2], d = h - b; if (d <= 0) return -1;
+    const q = Math.hypot(x - u[0] * h, y - u[1] * h, z - u[2] * h); if (q >= brim) return -1;
+    if (q < r) { const e = Math.hypot(x / HR[0], y / HR[1], z / HR[2]); if (e <= 1.02) return -1; const f = 1.02 / e; a[o] = x * f; a[o + 1] = y * f; a[o + 2] = z * f; return 0; }
+    a[o] = x - u[0] * d; a[o + 1] = y - u[1] * d; a[o + 2] = z - u[2] * d; return d;
+  }
+  // Once a lock is bent down by a brim, the rest of it stays that much lower.
+  tuckAll(a, oo, n, wide = 0) {
+    if (!this.hat) return; const u = this.hat.u; let drop = 0;
+    for (let k = 1; k < n; k++) { const o = oo + k * 3; for (let e = 0; e < 3; e++) a[o + e] -= u[e] * drop; drop += Math.max(0, this.tuck(a, o, wide || this.hat.brim)); }
+  }
+  underHat(p) {   // p: world point
+    if (!this.hat) return false; const { u, b, r } = this.hat; V4.copy(p).applyMatrix4(M5.copy(this.lastM).invert());
+    const h = V4.x * u[0] + V4.y * u[1] + V4.z * u[2]; return h > b - 0.03 && Math.hypot(V4.x - u[0] * h, V4.y - u[1] * h, V4.z - u[2] * h) < r + 0.06;
+  }
+  // Where a braid, ponytail or bun sits: where it was tied, or if a hat is in the way,
+  // slid down behind the ears until it clears the hat. b.n stays put, for scoring and for when the hat comes off.
+  placeBraid(b) {
+    b.at = b.n; const H = this.hat;
+    if (H) {
+      const { u, r, brim } = H, n = b.n, half = b.bun ? bunSize(b) : b.w * 0.8, dot = n[0] * u[0] + n[1] * u[1] + n[2] * u[2];
+      const most = Math.max(-0.25, brim > r * 1.2 ? (H.b - half * 0.9) / (1.1 + (b.bun ? half * 0.5 : 0)) : Math.cos(Math.asin(Math.min(1, r / 1.1)) + half / 1.1));
+      if (dot > most) {
+        const px = n[0] - u[0] * dot, pz = n[2] - u[2] * dot, a = Math.hypot(px, pz) < 0.15 ? 0 : clamp(Math.atan2(px, -pz), -1.15, 1.15);
+        let x = Math.sin(a), y = 0, z = -Math.cos(a); const d = x * u[0]; x -= u[0] * d; y -= u[1] * d; const l = Math.hypot(x, y, z), s = Math.sqrt(1 - most * most) / l;
+        b.at = [u[0] * most + x * s, u[1] * most + y * s, z * s];
+      }
+    }
+    b.base = b.at.map((v, k) => v * HR[k] * 1.1);
   }
 
   /* ---------- braids ---------- */
@@ -313,8 +375,7 @@ class Hair {
     return b;
   }
   initBraid(b) {
-    b.base = b.n.map((v, k) => v * HR[k] * 1.1);
-    b.w = clamp(0.03 * Math.sqrt(b.mem.length), 0.085, 0.25);
+    b.w = clamp(0.03 * Math.sqrt(b.mem.length), 0.085, 0.25); this.placeBraid(b);
     b.rest = new Float32Array(BP * 3); b.p = new Float32Array(BP * 3); b.v = new Float32Array(BP * 3); b.was = new Float32Array(BP * 3);
     const idx = [], nv = 3 * PLY_SEG * PLY_RAD + TUFTS * TUFT_SEG * RAD;
     for (let k = 0; k < 3; k++) tubeIndex(idx, k * PLY_SEG * PLY_RAD, PLY_SEG, PLY_RAD);
@@ -335,7 +396,7 @@ class Hair {
   // A bun is one thick rope of hair, wound round and up a ball that sits on the head.
   // More hair makes a bigger ball.
   bunRest(b) {
-    const n = b.n, R = b.R = clamp(0.072 * Math.cbrt(b.mem.length * b.len), 0.17, 0.46), flat = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const n = b.at, R = b.R = bunSize(b), flat = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let ux = n[1] * flat[2] - n[2] * flat[1], uy = n[2] * flat[0] - n[0] * flat[2], uz = n[0] * flat[1] - n[1] * flat[0]; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
     const vx = n[1] * uz - n[2] * uy, vy = n[2] * ux - n[0] * uz, vz = n[0] * uy - n[1] * ux;
     for (let k = 0; k < BP; k++) {
@@ -353,10 +414,10 @@ class Hair {
     });
   }
   hangRest(b) {
-    const n = b.n, dy = -1; const d = dy * n[1]; let cx = -d * n[0], cy = dy - d * n[1], cz = -d * n[2];
+    const n = b.at, dy = -1; const d = dy * n[1]; let cx = -d * n[0], cy = dy - d * n[1], cz = -d * n[2];
     const l = Math.hypot(cx, cy, cz);
     if (l < 0.3) { cx = 0; cy = 0; cz = -1; } else { cx /= l; cy /= l; cz /= l; }
-    this.curve(b.rest, 0, BP, b.base[0] * .97, b.base[1] * .97, b.base[2] * .97, n[0], n[1], n[2], cx, cy, cz, 0.35, b.len, 0, 0.1, 1.06 + b.w * 1.1, 0, 0, 0);
+    this.curve(b.rest, 0, BP, b.base[0] * .97, b.base[1] * .97, b.base[2] * .97, n[0], n[1], n[2], cx, cy, cz, 0.35, b.len, 0, 0.1, 1.06 + b.w * 1.1, 0, 0, 0); this.tuckAll(b.rest, 0, BP);
   }
   shade(i, k3) {   // lock colour with dirt/wet mixed in, no root shadow
     const v = this.col[i * P * 3 + k3], mud = [0.075, 0.04, 0.02][k3 % 3];
@@ -443,7 +504,7 @@ class Hair {
     //   was: where the resting points were last frame, so hair is partly carried along with the head.
     //   coil: 0 = straight hair, which cannot stretch; 1 = a ringlet, which bounces like a spring.
     //   stiff: 1 = normal, higher = springier.  follow: 0..1, how much the parent leads.
-    const swing = (rest, p, v, was, off, n, stiff, follow, snap, coil = 0) => {
+    const H3 = [0, 0, 0], swing = (rest, p, v, was, off, n, stiff, follow, snap, coil = 0, hat = this.hat) => {
       for (let k = 0; k < n; k++) {
         const o = off + k * 3, x = rest[o], y = rest[o + 1], z = rest[o + 2], j = k * 3;
         W[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; W[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; W[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -473,6 +534,7 @@ class Hair {
           let X = q[0] * x + q[4] * y + q[8] * z + q[12], Y = q[1] * x + q[5] * y + q[9] * z + q[13], Z = q[2] * x + q[6] * y + q[10] * z + q[14], hit = false;
           const r = Math.sqrt(X * X / (HR[0] * HR[0]) + Y * Y / (HR[1] * HR[1]) + Z * Z / (HR[2] * HR[2])); if (r < 1) { X /= r; Y /= r; Z /= r; hit = true; }
           const B = Y + 1.85, bd = Math.sqrt(X * X + B * B + Z * Z); if (bd < 1.1) { const g = 1.1 / bd; X *= g; Z *= g; Y = B * g - 1.85; hit = true; }
+          if (hat) { H3[0] = X; H3[1] = Y; H3[2] = Z; if (this.tuck(H3, 0) >= 0) { X = H3[0]; Y = H3[1]; Z = H3[2]; hit = true; } }
           if (hit) { x = e[0] * X + e[4] * Y + e[8] * Z + e[12]; y = e[1] * X + e[5] * Y + e[9] * Z + e[13]; z = e[2] * X + e[6] * Y + e[10] * Z + e[14]; }
         }
         v[o] = clamp((x - px) / h, -14, 14); v[o + 1] = clamp((y - py) / h, -14, 14); v[o + 2] = clamp((z - pz) / h, -14, 14); p[o] = x; p[o + 1] = y; p[o + 2] = z;
@@ -484,9 +546,9 @@ class Hair {
       swing(rest, p, v, this.was, i * P * 3, P, firm, inB ? 0 : 0.74 - this.lift[i] * 0.3 - this.curlOf(i) * 0.36, snap, this.curlOf(i));
     }
     for (const b of this.braids) {
-      const n = b.n; b.nw = [e[0] * n[0] + e[4] * n[1] + e[8] * n[2], e[1] * n[0] + e[5] * n[1] + e[9] * n[2], e[2] * n[0] + e[6] * n[1] + e[10] * n[2]];
+      const n = b.at; b.nw = [e[0] * n[0] + e[4] * n[1] + e[8] * n[2], e[1] * n[0] + e[5] * n[1] + e[9] * n[2], e[2] * n[0] + e[6] * n[1] + e[10] * n[2]];
       { const r = b.base; b.root = [0, 1, 2].map(k => e[k] * r[0] + e[4 + k] * r[1] + e[8 + k] * r[2] + e[12 + k]); }
-      swing(b.rest, b.p, b.v, b.was, 0, BP, b.bun ? 9 : 1.1, b.bun ? 0 : 0.8, snap || b.fresh); b.fresh = false; this.drawBraid(b); b.dirty = false;
+      swing(b.rest, b.p, b.v, b.was, 0, BP, b.bun ? 9 : 1.1, b.bun ? 0 : 0.8, snap || b.fresh, 0, b.bun ? null : this.hat); b.fresh = false; this.drawBraid(b); b.dirty = false;
     }
     this.draw(e);
     this.dirty.fill(0);
@@ -534,12 +596,13 @@ class Hair {
       a.mesh.position.copy(V1).addScaledVector(V3, a.type === 'crown' ? 0.02 : 0.1);
       M4.lookAt(V3, ZERO, UP); a.mesh.quaternion.setFromRotationMatrix(M4);
       if (a.type === 'crown') a.mesh.quaternion.identity();
+      a.mesh.visible = !this.underHat(V1);
       if (a.mesh.userData.tick) a.mesh.userData.tick(t + a.k);
     }
     const n = this.glit.length; this.gm.count = n;
     for (let j = 0; j < n; j++) {
       const q = this.glit[j]; this.anchor(q, V1); V3.copy(V1).sub(c).normalize();
-      const s = 0.45 + 0.85 * Math.abs(Math.sin(t * 2.4 + j * 1.7)); V1.addScaledVector(V3, 0.09);
+      const s = this.underHat(V1) ? 0 : 0.45 + 0.85 * Math.abs(Math.sin(t * 2.4 + j * 1.7)); V1.addScaledVector(V3, 0.09);
       M4.makeScale(s, s, s); M4.setPosition(V1); this.gm.setMatrixAt(j, M4);
     }
     if (n) this.gm.instanceMatrix.needsUpdate = true;
@@ -595,20 +658,22 @@ class Hair {
   save() {
     const s = {}; for (const a of [...ATTRS, 'comb', 'col', 'braidOf']) s[a] = this[a].slice();
     s.braids = this.braids.map(b => ({ id: b.id, mem: b.mem.slice(), n: b.n, len: b.len, woven: b.woven, tie: b.tie, bun: b.bun }));
-    s.acc = this.acc.map(({ mesh, ...a }) => a); s.glit = this.glit.slice(); return s;
+    s.acc = this.acc.map(({ mesh, ...a }) => a); s.glit = this.glit.slice();
+    s.wear = {}; for (const k in this.wear) { const w = this.wear[k]; s.wear[k] = w && { type: w.type, color: w.color, size: w.size, turn: w.turn }; } return s;
   }
   load(s) {
     for (const b of this.braids) { this.group.remove(b.mesh, b.tieMesh); b.mesh.geometry.dispose(); }
     for (const a of this.acc) this.group.remove(a.mesh);
     for (const a of [...ATTRS, 'comb', 'col', 'braidOf']) this[a].set(s[a]);
+    this.braids = []; for (const k in s.wear) this.setWear(k, s.wear[k]);
     this.braids = s.braids.map(b => { const q = { ...b, mem: b.mem.slice() }; this.initBraid(q); return q; });
     this.acc = s.acc.map(a => { const mesh = BHS.makeAccessory(a.type, a.color); this.group.add(mesh); return { ...a, mesh }; });
     this.glit = s.glit.slice(); this.recolorGlitter(); this.touchAll();
   }
-  dispose() { this.scene.remove(this.group); this.geo.dispose(); this.gm.dispose(); this.fine.geometry.dispose(); this.fine.material.dispose(); Object.values(this.tex).forEach(t => t.dispose()); this.braids.forEach(b => b.mesh.geometry.dispose()); this.cap.geometry.dispose(); this.cap.removeFromParent(); }
+  dispose() { this.scene.remove(this.group); this.geo.dispose(); this.gm.dispose(); this.fine.geometry.dispose(); this.fine.material.dispose(); Object.values(this.tex).forEach(t => t.dispose()); this.braids.forEach(b => b.mesh.geometry.dispose()); this.cap.geometry.dispose(); this.cap.removeFromParent(); this.worn.removeFromParent(); }
 }
 const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3();
-const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), C1 = new THREE.Color();
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), C1 = new THREE.Color();
 BHS.hairDetail = { share: 1, coarse: false };
 Object.assign(BHS, { Hair, SEG, P, BP, HR, clamp, lerp, sweep, tubeIndex, tubeGeometry });
 }

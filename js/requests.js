@@ -14,6 +14,7 @@ BHS.TOOLS = [
   { id: 'dryer', name: 'Blow dryer', price: 12, tip: 'Dries wet hair and makes it big and swooshy.', loop: 'air', bg: '#ffd5e2' },
   { id: 'dye', name: 'Hair paint', price: 16, tip: 'Paint any part of the hair. Pick a colour first.', loop: 'hum', bg: '#ffe0c2' },
   { id: 'clips', name: 'Bows and clips', price: 16, tip: 'Tap to pin one on. Tap one again to take it off.', bg: '#ffd5e8' },
+  { id: 'dress', name: 'Hats and glasses', price: 18, tip: 'Tap one to put it on. Tap it again to take it off.', bg: '#fff0bd' },
   { id: 'curler', name: 'Curling wand', price: 20, tip: 'Winds hair into bouncy ringlets.', loop: 'hum', bg: '#e6daf8' },
   { id: 'straightener', name: 'Straightener', price: 20, tip: 'Irons hair flat, smooth and shiny.', loop: 'hum', bg: '#cdeee9' },
   { id: 'gel', name: 'Cactus gel', price: 22, tip: 'Makes hair stand straight up in spikes.', loop: 'hum', bg: '#d9f2cc' },
@@ -60,7 +61,7 @@ const bothSides = (a, off = 0.25) => a.some(b => b.n[0] > off) && a.some(b => b.
 const colorShare = (h, hex) => { const t = C(hex); return avg(h, i => { let n = 0; for (let k = 2; k < P; k += 3) { const o = (i * P + k) * 3; if (isColor(h.col[o], h.col[o + 1], h.col[o + 2], t)) n++; } return n / 5; }); };
 const colorsUsed = h => { const bins = {}; for (let i = 0; i < h.N; i++) for (let k = 2; k < P; k += 4) { const o = (i * P + k) * 3; if (Math.hypot(h.col[o] - h.natural[i * 3], h.col[o + 1] - h.natural[i * 3 + 1], h.col[o + 2] - h.natural[i * 3 + 2]) < 0.06) continue; tmp.setRGB(h.col[o], h.col[o + 1], h.col[o + 2]).getHSL(hsl); const key = hsl.s < 0.2 ? 'n' : Math.floor(hsl.h * 8); bins[key] = (bins[key] || 0) + 1; } return Object.values(bins).filter(v => v > 40).length; };
 BHS.effects = h => { const e = []; const t = (n, v) => v && e.push(n);
-  t('colour', colorsUsed(h) >= 1); t('rainbow', colorsUsed(h) >= 4); t('clips', h.acc.length >= 2); t('braids', h.braids.length > buns(h).length); t('buns', buns(h).length >= 1); t('spikes', avg(h, i => h.lift[i] > 0.5 ? 1 : 0) > 0.15); t('curls', h.start !== 'curly' && avg(h, i => h.curl[i]) > 0.25);
+  t('colour', colorsUsed(h) >= 1); t('rainbow', colorsUsed(h) >= 4); t('clips', h.acc.length >= 2); t('dressed', h.wear.hat || h.wear.glasses); t('braids', h.braids.length > buns(h).length); t('buns', buns(h).length >= 1); t('spikes', avg(h, i => h.lift[i] > 0.5 ? 1 : 0) > 0.15); t('curls', h.start !== 'curly' && avg(h, i => h.curl[i]) > 0.25);
   t('swirl', avg(h, i => h.swirl[i]) > 0.2); t('puff', avg(h, i => h.fluff[i]) > 0.35); t('frizz', avg(h, i => h.frizz[i]) > 0.7); t('sparkle', h.glit.length > 25); t('length', Math.abs(ratio(h, ALL) - 1) > 0.25); return e; };
 
 // Goals: q(h) returns 0..1. `keep` goals only matter once the main ones are met.
@@ -73,6 +74,7 @@ const G = {
   braids: (n, ok, bad) => ({ q: h => { const w = h.braids.filter(b => b.woven > 0.25).length, t = w + (h.braids.length - w - buns(h).length) * 0.4; return t <= n ? t / n : clamp(1 - (t - n) * 0.2, 0.4); }, ok, bad: () => bad }),
   buns: (n, ok, bad) => ({ q: h => { const k = buns(h).length; return k <= n ? k / n : clamp(1 - (k - n) * 0.2, 0.4); }, ok, bad: () => bad }),
   tails: (n, ok, bad) => ({ q: h => { const k = tails(h).length; return k <= n ? k / n : clamp(1 - (k - n) * 0.2, 0.4); }, ok, bad: () => bad }),
+  wear: (slot, type, ok, bad) => ({ q: h => { const w = h.wear[slot]; return !w ? 0 : !type || w.type === type ? 1 : 0.4; }, ok, bad: () => bad }),
   clips: (type, n, ok, bad) => ({ q: h => clamp(h.acc.filter(a => !type || a.type === type).length / n), ok, bad: () => bad })
 };
 const R = (id, say, need, start, goals) => ({ id, say, need, start, goals });
@@ -102,6 +104,9 @@ BHS.REQUESTS = [
   R('bows', 'I love bows! Can I have three?', ['clips'], 'medium', [G.clips('bow', 3, 'Bows! Bows! Bows!', 'I asked for three bows.')]),
   R('garden', 'Turn my head into a flower garden!', ['clips'], 'curly', [G.clips('flower', 5, 'A bee just followed me. It works!', 'My garden needs more flowers.')]),
   R('friends', 'Can some butterflies live in my hair?', ['clips'], 'long', [G.clips('butterfly', 4, 'They are fluttering! Hello, little friends.', 'I hoped for more butterflies.')]),
+  R('birthday', 'It is my birthday! Can I wear a party hat?', ['dress'], 'medium', [G.wear('hat', 'party', 'Hip hip hooray! Who wants cake?', 'I need a party hat for my birthday.')]),
+  R('clever', 'I want to look very clever. Glasses, please!', ['dress'], 'medium', [G.wear('glasses', '', 'I feel cleverer already. Two plus two is... fish!', 'I need glasses to look clever.')]),
+  R('beach', 'I am off to the beach! I need a sun hat and sunglasses.', ['dress'], 'long', [G.wear('hat', 'sunhat', 'Perfect! Now, where is my bucket?', 'I need a sun hat for the beach.'), G.wear('glasses', 'shades', 'So cool! The sun cannot catch me.', 'I need sunglasses for the beach.')]),
   R('big', 'Make it BIG. Bigger than my sister\'s!', ['dryer'], 'medium', [G.attr('fluff', 0.05, 0.42, 'It is HUGE! She will be so jealous.', 'Hmm, my sister\'s is still bigger.'), G.keep(ALL, 'Big hair needs hair!')]),
   R('grow', 'I cut my own hair. It went badly. Can you make it long again?', ['tonic'], 'short', [{ q: h => ramp(ratio(h, ALL), 1.1, 2.3), ok: 'It is back! I promise never to do that again.', bad: () => 'Can it be a little longer?' }]),
   R('sparkle', 'I want to twinkle like the night sky.', ['glitter'], 'long', [{ q: h => clamp(h.glit.length / 70), ok: 'I am a galaxy!', bad: () => 'A few more twinkles, maybe?' }]),

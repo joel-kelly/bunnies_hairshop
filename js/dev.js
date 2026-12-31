@@ -46,7 +46,7 @@ function state() {
   const c = G.client, h = c && c.hair, avg = a => { let s = 0; for (const v of a) s += v; return +(s / a.length).toFixed(3); }, ch = G.chair;
   return {
     mode: G.mode, phase: G.phase, tool: G.tool && G.tool.id, brush: G.size, request: G.req ? G.req.id : null, asked: document.getElementById('say').textContent, lastRating: G.last || null,
-    client: c && c.sp, hair: h && { start: h.start, ...Object.fromEntries(['len', 'curl', 'lift', 'fluff', 'swirl', 'frizz', 'wet', 'dirt'].map(a => [a, avg(h[a])])), braids: h.braids.map(b => ({ locks: b.mem.length, len: +b.len.toFixed(2), woven: +b.woven.toFixed(2) })), clips: h.acc.map(a => a.type), glitter: h.glit.length },
+    client: c && c.sp, hair: h && { start: h.start, ...Object.fromEntries(['len', 'curl', 'lift', 'fluff', 'swirl', 'frizz', 'wet', 'dirt'].map(a => [a, avg(h[a])])), braids: h.braids.map(b => ({ locks: b.mem.length, len: +b.len.toFixed(2), woven: +b.woven.toFixed(2) })), wearing: Object.values(h.wear).filter(Boolean).map(({ type, size, turn }) => ({ type, size, turn: +turn.toFixed(2) })), clips: h.acc.map(a => a.type), glitter: h.glit.length },
     chair: { turn: +ch.rot.toFixed(2), height: +ch.h.toFixed(2), lean: +ch.tilt.toFixed(2) }, zoom: +G.zoom.toFixed(2),
     speed: { fps: G.speed.ms ? Math.round(1000 / G.speed.ms) : null, quality: G.speed.level, auto: !G.speed.locked, chip: chip() },
     money: +document.getElementById('cash').textContent, screen: [innerWidth, innerHeight, devicePixelRatio], browser: navigator.userAgent, errors: errors.slice(-5)

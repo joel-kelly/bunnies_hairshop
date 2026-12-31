@@ -33,17 +33,18 @@ button:disabled{opacity:.45;cursor:default}
 #photo{flex:none;width:112px}#photo img{width:100%;display:block;border-radius:12px;border:3px solid var(--soft)}
 #top{position:absolute;right:16px;top:16px;display:flex;gap:8px}#cash{font-size:19px}
 #mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:block}
-#chair{position:absolute;right:16px;top:50%;translate:0 -58%;display:grid;gap:8px}
-#chair button{width:50px;height:50px;border-radius:50%;background:var(--paper);box-shadow:0 4px 0 rgba(58,23,48,.28);display:grid;place-items:center}
-#chair button:active,#chair button[aria-pressed=true]{background:var(--sun)}
-#chair svg{width:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#chair,#fit{position:absolute;right:16px;top:50%;translate:0 -58%;display:grid;gap:8px}
+#fit{right:auto;left:16px}
+#chair button,#fit button{width:50px;height:50px;border-radius:50%;background:var(--paper);box-shadow:0 4px 0 rgba(58,23,48,.28);display:grid;place-items:center}
+#fit button:active,#chair button:active,#chair button[aria-pressed=true]{background:var(--sun)}
+#chair svg,#fit svg{width:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 #bottom{position:absolute;inset:auto 0 0}
 #acts{display:flex;align-items:center;gap:10px;padding:0 16px 10px}
 #done{margin-left:auto}#done,#undo{flex:none}
 #opts{display:flex;gap:7px;overflow-x:auto;padding:5px;scrollbar-width:none;flex:0 1 auto}
 #opts:empty{display:none}
 #opts button{flex:none;width:44px;height:44px;border-radius:50%;border:4px solid #fff;box-shadow:0 3px 0 rgba(58,23,48,.28);background:#fff;overflow:hidden;display:grid;place-items:center}
-#opts button[aria-pressed=true]{border-color:var(--ink)}#opts img{width:44px;height:44px;display:block}
+#opts button[aria-pressed=true]{border-color:var(--ink)}#opts .on:not([aria-pressed=true]){border-color:var(--carrot)}#opts img{width:44px;height:44px;display:block}
 #opts .dot{background:var(--ink);border-radius:50%}#opts .gap{flex:none;width:6px}
 #hint{position:relative;background:var(--ink);color:#fff;padding:7px 18px 5px;min-height:35px;font-size:15px}#hint b{color:var(--sun);margin-right:6px}
 #tray{display:flex;gap:10px;overflow-x:auto;background:var(--ink);padding:4px 16px 14px;scrollbar-width:thin;scrollbar-color:#8b5f7f transparent;overscroll-behavior-x:contain}
@@ -74,7 +75,7 @@ button:disabled{opacity:.45;cursor:default}
 @media(max-width:640px){
   .screen{align-items:end}.sign h1{margin-bottom:18px;font-size:56px}
   #top{right:12px;top:12px}#ask{top:66px;left:12px;max-width:calc(100vw - 90px);padding:9px 14px 9px 10px}#ask p{font-size:15px}#photo{width:84px}
-  #chair{right:12px;gap:7px}#chair button{width:46px;height:46px}
+  #chair,#fit{gap:7px}#chair{right:12px}#fit{left:12px}#chair button,#fit button{width:46px;height:46px}
   #acts{flex-wrap:wrap;padding:0 12px 8px}#opts{order:-1;flex:0 0 100%}
   #tray button{width:68px;height:68px}#tray{padding-inline:12px}
   #result .card{flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px 18px}.shot{flex:none;width:min(230px,70%);margin:auto}
@@ -95,7 +96,7 @@ button:disabled{opacity:.45;cursor:default}
 @media(max-height:560px) and (min-width:641px){
   #ask{left:10px;top:10px;padding:8px 14px 8px 10px;max-width:290px}#ask p{font-size:15px}#photo{width:96px}
   #top{right:10px;top:10px}
-  #chair{right:10px;top:62px;translate:none;gap:6px}#chair button{width:46px;height:46px}
+  #chair{right:10px;top:62px;translate:none;gap:6px}#fit{left:10px;top:auto;bottom:160px;translate:none;gap:6px;grid-template-columns:auto auto}#chair button,#fit button{width:46px;height:46px}
   #acts{padding:0 10px 6px}#hint{font-size:14px;padding:4px 14px 2px;min-height:26px}#tray{padding:2px 10px 6px;gap:8px}
   .sign h1{font-size:50px;margin-bottom:16px}.sign{width:min(360px,46vw)}.big{padding:11px 18px 8px}.big b{font-size:22px}.modes{gap:12px}.furs{margin-top:14px;padding:6px 12px;gap:8px}.furs>span{display:none}
   #result{padding:8px}#result .card{padding:12px 16px 14px 12px;gap:16px}.shot{flex-basis:210px}#result h2{font-size:23px}#r-stars svg{width:27px;margin:2px}#r-line,#r-tip{font-size:16px}#r-tip{margin:3px 0 8px}
