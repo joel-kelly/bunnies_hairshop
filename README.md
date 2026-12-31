@@ -29,6 +29,8 @@ Braid-o-matic: tap for a ponytail, hold to weave a braid, tap a braid to undo it
 
 There is no build step. Serve the folder and open it: `python3 -m http.server`. Three.js (r160) and the fonts are in `vendor/`, so the game works offline.
 
+Planned features and notes for whoever builds them: `HANDOFF.md`.
+
 ## Code
 
 - `js/hair.js`: the hair engine (lock shapes, physics, braids, picking, undo snapshots)
