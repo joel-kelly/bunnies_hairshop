@@ -72,7 +72,7 @@ const booth = new T.Scene(); light(booth);
 const shotCam = new T.PerspectiveCamera(30, 1, 0.1, 40);
 function shoot(size, bg, ctx, dx) {
   renderer.info.render.frame++;   // three.js uploads a geometry once per frame number; make sure this shot gets fresh hair
-  const n = Math.min(size, canvas.width, canvas.height), l = n / PR; booth.background = new T.Color(bg);
+  const n = Math.min(size, canvas.width, canvas.height), l = n / PR; booth.background = bg.isTexture ? bg : new T.Color(bg);
   renderer.setViewport(0, 0, l, l); renderer.setScissor(0, 0, l, l); renderer.setScissorTest(true); renderer.render(booth, shotCam); renderer.setScissorTest(false);
   ctx.drawImage(canvas, 0, canvas.height - n, n, n, dx, 0, size, size); renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
@@ -364,7 +364,7 @@ function reveal() {
     showResult(res, free);
   });
 }
-let frameAt = 0; function hang(pic) { const [c, x] = sheet(420, 420); x.drawImage(pic, 0, 0, 420, 420, 0, 0, 420, 420); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const f = BHS.frames[frameAt++ % 3]; if (f.material.map) f.material.map.dispose(); f.material = new T.MeshBasicMaterial({ map: t }); }
+let frameAt = 0; function hang(pic, s = 420) { const [c, x] = sheet(420, 420); x.drawImage(pic, 0, 0, s, s, 0, 0, 420, 420); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const f = BHS.frames[frameAt++ % 3]; if (f.material.map) f.material.map.dispose(); f.material = new T.MeshBasicMaterial({ map: t }); }
 const CARROT = on => `<svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 14C18 6 12 4 9 5c1 5 5 9 11 10zM20 14c0-8 1-12 0-14-4 4-4 10 0 15zM20 14c2-8 8-10 11-9-1 5-5 9-11 10z" fill="${on ? '#4fa24f' : '#e9d9d2'}"/><path d="M9 19c0-7 22-7 22 0 0 10-7 22-11 28C16 41 9 29 9 19z" fill="${on ? '#ff7a1a' : '#e9d9d2'}"/>${on ? '<path d="M12 24h7M22 31h6M16 37h5" stroke="#c95500" stroke-width="2" stroke-linecap="round"/>' : ''}</svg>`;
 function showResult(res, free) {
   G.phase = 'result'; $('result').hidden = false; $('r-name').textContent = G.client.info.name + ['', ' is upset', ' is not so sure', ' thinks it is okay', ' is happy', ' is over the moon'][res.stars];
@@ -379,6 +379,81 @@ function nextClient() {
   flow(async () => { handMirror.visible = false; c.crying = false; c.cape.visible = false; chair.seat.updateWorldMatrix(true, false); const p = V().setFromMatrixPosition(chair.seat.matrixWorld); scene.add(c.root); c.root.position.copy(p); c.root.rotation.set(0, chair.rot, 0); await hop(c.root, V(1.6, 0.6, 3.2), 0.55, 1, 1.2); await hop(c.root, V(11, 0.6, 3.4), 1.5, 3); if (G.mode === 'theme') openThemes(); else serve(); });
 }
 
+/* ---------- photo booth: the client steps out of the salon and in front of a backdrop ----------
+   The booth's own little scene is drawn into the square under #finder, and the page covers the rest. */
+const B = { back: BHS.BACKDROPS[0], pose: BHS.POSES[0], turn: 0, want: 0, t: 0, fit: null, was: null, drag: null, tex: {} };
+const backTex = b => { if (!B.tex[b.id]) { const t = B.tex[b.id] = new T.CanvasTexture(BHS.paintBackdrop(b)); t.colorSpace = T.SRGBColorSpace; } return B.tex[b.id]; };
+function strike(c, p, k) {   // move towards a pose; k = 1 gets there at once
+  const f = c.face; f.want = p.mood; f.wantOpen = p.open; f.wink = p.wink || 0; f.lick = p.lick || 0; f.lx = f.ly = 0;
+  c.arms.forEach((a, i) => { const s = i ? 1 : -1, up = p.arms[i], wag = p.wave && up && !calm ? Math.sin(B.t * 9) * 0.22 : 0; a.rotation.z = lerp(a.rotation.z, s * (up * 2.2 + wag), k); a.rotation.x = lerp(a.rotation.x, -up * 0.35, k); a.position.z = lerp(a.position.z, 0.05 + up * 0.35, k); a.scale.setScalar(lerp(a.scale.x, 1 + up * 0.35, k)); });
+  c.head.rotation.z = lerp(c.head.rotation.z, p.tilt || 0, k); c.root.position.y = p.bounce && !calm ? Math.abs(Math.sin(B.t * 6)) * 0.13 : 0;
+}
+const stillFace = c => { c.face.blink = 3; for (let i = 0; i < 8; i++) c.face.tick(0.3, 0); c.face.blink = 3; };
+function aimBooth(low, high) { const mid = (low + high) / 2, d = (high - low) / 2 / Math.tan(shotCam.fov * Math.PI / 360); shotCam.position.set(0, mid + d * 0.05, d + 0.5); shotCam.lookAt(0, mid, 0); shotCam.updateMatrixWorld(); }
+function drawBooth() {
+  const r = $('finder').getBoundingClientRect(); booth.background = backTex(B.back); aimBooth(...B.fit);
+  const y = innerHeight - r.bottom; renderer.setViewport(r.left, y, r.width, r.height); renderer.setScissor(r.left, y, r.width, r.height); renderer.setScissorTest(true); renderer.render(booth, shotCam); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
+function boothFrame(dt) {
+  const c = G.client; B.t += dt; B.turn = lerp(B.turn, B.want, 1 - Math.exp(-dt * 10)); strike(c, B.pose, 1 - Math.exp(-dt * 9)); c.root.rotation.y = B.turn;
+  c.root.updateWorldMatrix(true, true); c.hair.step(dt, c.head.matrixWorld, null); c.face.tick(dt, clock); drawBooth();
+}
+function openBooth() {
+  if (G.phase !== 'result' || !G.client) return; const c = G.client, h = c.hair; G.phase = 'booth'; sound.start(); sound.pop(); handMirror.visible = false; $('bubble').hidden = true;
+  B.was = { want: c.face.want, open: c.face.wantOpen, crying: c.crying }; c.crying = false; c.bounce = 0; c.ears.forEach(e => e.rotation.x = 0);
+  booth.add(c.root, h.group); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.cape.visible = false; B.turn = B.want = 0; B.t = 0;
+  c.root.updateWorldMatrix(true, true); h.settle(c.head.matrixWorld);
+  // Stand far enough back for whatever is on this head, from any side.
+  let top = 3.25, out = 1.35; for (let o = 0; o < h.p.length; o += 3) { top = Math.max(top, h.p[o + 1]); out = Math.max(out, Math.hypot(h.p[o], h.p[o + 2])); }
+  const hat = new T.Box3().setFromObject(c.head); top = Math.max(top, hat.max.y); const size = Math.max(top + 0.25, out * 2 + 0.2); B.fit = [0.15, 0.15 + size];
+  aimBooth(0.8, 2.9); $('poses').innerHTML = BHS.POSES.map(p => { const [k, x] = sheet(144, 144); strike(c, p, 1); stillFace(c); c.root.updateWorldMatrix(true, true); h.settle(c.head.matrixWorld); shoot(144, '#ffe9d6', x, 0); return `<button aria-label="${p.name}"><img alt="" src="${k.toDataURL('image/jpeg', 0.9)}"></button>`; }).join('');
+  $('poses').querySelectorAll('button').forEach((b, i) => b.onclick = () => { B.pose = BHS.POSES[i]; B.t = 0; sound.pop(); drawBoothButtons(); });
+  $('result').hidden = true; $('booth').hidden = false; strike(c, B.pose, 1); stillFace(c); drawBoothButtons(); drawAlbumButtons(); $('snap').focus({ preventScroll: true }); drawBooth();
+}
+function drawBoothButtons() {
+  $('poses').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', BHS.POSES[i] === B.pose)); $('backs').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', BHS.BACKDROPS[i] === B.back));
+  const x = $('b-front').getContext('2d'); x.clearRect(0, 0, 640, 640); x.drawImage(BHS.paintBackdrop(B.back, 'front'), 0, 0);
+}
+function closeBooth() {
+  if (G.phase !== 'booth') return; const c = G.client, h = c.hair; $('booth').hidden = true; G.phase = 'result'; $('result').hidden = false; $('bubble').hidden = true; sound.click();
+  strike(c, { mood: B.was.want, open: B.was.open, arms: [0, 0] }, 1); c.crying = B.was.crying; c.head.rotation.set(0, 0, 0); c.cape.visible = true; chair.seat.add(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); scene.add(h.group);
+  c.root.updateWorldMatrix(true, true); h.settle(c.head.matrixWorld); view.snap = true; $('r-next').focus({ preventScroll: true });
+}
+let snapping = false; async function snap() {
+  if (snapping || G.phase !== 'booth') return; snapping = true; const c = G.client, [k, x] = sheet(640, 640);
+  try {
+    stillFace(c); aimBooth(...B.fit); shoot(640, backTex(B.back), x, 0); x.drawImage(BHS.paintBackdrop(B.back, 'front'), 0, 0); drawBooth();
+    sound.shutter(); if (!calm) $('flash').animate([{ opacity: 1 }, { opacity: 0 }], 450); hang(k, 640);
+    await BHS.album.add(c.info.name, k.toDataURL('image/jpeg', 0.88)); drawAlbumButtons(); if (!calm) $('b-album').animate([{ scale: 1 }, { scale: 1.25 }, { scale: 1 }], 400);
+    if (!BHS.album.kept && !B.warned) { B.warned = true; say('This picture will be gone when the game closes.', 4); }
+  } finally { snapping = false; }
+}
+$('backs').innerHTML = BHS.BACKDROPS.map(b => { const [c, x] = sheet(120, 120); for (const l of ['back', 'front']) x.drawImage(BHS.paintBackdrop(b, l), 0, 0, 120, 120); return `<button aria-label="${b.name}"><img alt="" src="${c.toDataURL('image/jpeg', 0.9)}"></button>`; }).join('');
+$('backs').querySelectorAll('button').forEach((b, i) => b.onclick = () => { B.back = BHS.BACKDROPS[i]; sound.click(); drawBoothButtons(); });
+$('finder').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; B.drag = [e.pointerId, e.clientX]; try { $('finder').setPointerCapture(e.pointerId); } catch { } });
+$('finder').addEventListener('pointermove', e => { if (!B.drag || B.drag[0] !== e.pointerId) return; B.want += (e.clientX - B.drag[1]) * 0.01; B.drag[1] = e.clientX; });
+for (const n of ['pointerup', 'pointercancel']) $('finder').addEventListener(n, () => B.drag = null);
+document.querySelectorAll('#finder [data-b]').forEach(b => b.onclick = () => { B.want += b.dataset.b === 'left' ? -0.7 : 0.7; sound.click(); });
+$('r-pic').onclick = openBooth; $('b-done').onclick = closeBooth; $('snap').onclick = snap;
+
+/* ---------- photo album ---------- */
+const photos = () => BHS.album.list; let shown = null, sure = false;
+function drawAlbumButtons() { const l = photos(), p = l[l.length - 1]; for (const id of ['b-album', 'open-album']) { $(id).hidden = !p; if (p) $(id).querySelector('img').src = p.src; } }
+function openAlbum() { sound.start(); sound.click(); $('album').hidden = false; drawAlbum(); }
+function drawAlbum() {
+  const l = photos().slice().reverse(), box = $('prints'); box.replaceChildren(...l.map(p => { const b = document.createElement('button'), i = new Image(); i.src = p.src; i.alt = 'Photo of ' + p.name; b.append(i, p.name); b.onclick = () => { sound.click(); showPicture(p); }; return b; })); $('a-none').hidden = !!l.length;
+}
+function showPicture(p) {
+  shown = p; sure = false; const l = photos(), i = l.indexOf(p); $('picture').hidden = false; const m = $('p-img'); m.src = p.src; m.alt = 'Photo of ' + p.name; $('p-name').textContent = p.name;
+  $('p-prev').disabled = i >= l.length - 1; $('p-next').disabled = i <= 0; $('p-bin').textContent = 'Throw away'; $('p-save').href = p.src; $('p-save').download = `${p.name} at Bunnies Hair Shop.jpg`;
+}
+const flip = d => { const p = photos()[photos().indexOf(shown) + d]; if (p) { sound.click(); showPicture(p); } };
+$('p-prev').onclick = () => flip(1); $('p-next').onclick = () => flip(-1); $('p-close').onclick = () => { $('picture').hidden = true; sound.click(); };
+$('p-bin').onclick = async () => { if (!sure) { sure = true; $('p-bin').textContent = 'Tap again to throw away'; return; } $('picture').hidden = true; sound.pop(); await BHS.album.remove(shown.id); drawAlbum(); drawAlbumButtons(); };
+$('open-album').onclick = $('b-album').onclick = openAlbum; $('a-close').onclick = () => { $('album').hidden = true; sound.click(); };
+// The newest photos hang on the salon wall from the start.
+BHS.album.ready.then(() => { drawAlbumButtons(); for (const p of photos().slice(-3)) { const i = new Image(); i.onload = () => hang(i, i.naturalWidth); i.src = p.src; } });
+
 /* ---------- tool shop ---------- */
 function openStore() {
   $('store').hidden = false; cash();
@@ -387,7 +462,7 @@ function openStore() {
 }
 function closeStore() { $('store').hidden = true; resetAsk = false; $('reset').textContent = 'Start the shop over'; if (G.afterStore) { G.afterStore = false; nextClient(); } else { drawTray(); } if (G.bought && G.phase === 'style') chooseTool(G.bought); G.bought = null; }
 let resetAsk = false; $('reset').onclick = () => { if (!resetAsk) { resetAsk = true; $('reset').textContent = 'Tap again to lose all your money and tools'; return; } save = { ...freshSave(), fur: save.fur, muted: save.muted, won: save.won }; store(); resetAsk = false; $('reset').textContent = 'Start the shop over'; openStore(); };
-const hideSheets = () => ['result', 'store', 'zoomed', 'themes'].forEach(i => $(i).hidden = true);
+const hideSheets = () => ['result', 'store', 'zoomed', 'themes', 'booth', 'album', 'picture'].forEach(i => $(i).hidden = true);
 
 /* ---------- buttons ---------- */
 $('undo').onclick = undo; $('done').onclick = () => { sound.start(); reveal(); };
@@ -424,10 +499,10 @@ function watchSpeed(ms) {   // ms: real time since the last frame
   else if (Q.ms < 18 && Q.level - 1 > Q.bad) { if (++Q.fast >= 6) { setQuality(Q.level - 1); keepSpeed(); } }
   else { Q.fast = 0; }
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); view.snap = true; if (G.frozen) renderer.render(scene, camera); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); view.snap = true; if (G.frozen) G.redraw(); }
 addEventListener('resize', resize);
 const rest = V(), goal = V(); let frame = 0, prev = performance.now();
-function tick(now) { requestAnimationFrame(tick); if (G.frozen) { prev = now; Q.skip = 700; } else { watchSpeed(now - prev); advance(now); } }
+function tick(now) { requestAnimationFrame(tick); if (G.frozen) { prev = now; Q.skip = 700; } else { if (G.phase === 'booth') Q.skip = 700; else watchSpeed(now - prev); advance(now); } }
 function advance(now) {
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now; clock += dt; frame++;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) timers.splice(i, 1)[0].ok();
@@ -436,6 +511,7 @@ function advance(now) {
   const styling = G.phase === 'style'; if (styling) { if (heldBtn) nudge(heldBtn, dt); keys.forEach(k => nudge(k, dt)); }
   if (G.phase === 'title' && !calm) chair.wantRot = 0.25 + Math.sin(clock * 0.5) * 0.45;
   chair.tick(dt);
+  if (G.phase === 'booth') return boothFrame(dt);
 
   // camera
   const a = camera.aspect, title = G.phase === 'title', wide = a > 1.05, tan = Math.tan(camera.fov * Math.PI / 360);
@@ -498,7 +574,7 @@ requestAnimationFrame(tick);
 // Hooks for dev mode (js/dev.js).
 G.freeze = on => { G.frozen = on; if (on) { endStroke(); fingers.clear(); spin = null; heldBtn = null; keys.clear(); canvas.classList.remove('drag'); sound.loop(''); } sound.pause(on); };
 G.stepFrame = () => { prev = performance.now() - 33; advance(prev + 33); };
-G.redraw = () => renderer.render(scene, camera);
+G.redraw = () => G.phase === 'booth' ? drawBooth() : renderer.render(scene, camera);
 G.speed = Q; G.setQuality = (level, locked) => { Q.locked = locked; setQuality(level); };
 Object.assign(G, { renderer, ptr, chair, camera, save, serve, reveal, nextClient, chooseTool, turn, view, portrait });
 }

@@ -40,7 +40,7 @@ BHS.earSpots = sp => { const e = EARS[SPECIES[sp].ear]; return e ? [[e[0], e[1],
 
 // A face that can blink, look around and change its mood from -1 (sad) to 1 (happy).
 function makeFace(head, o) {
-  const f = { mood: 0.2, want: 0.2, open: 0, wantOpen: 0, blink: 0, lx: 0, ly: 0 }, eyes = [], brows = [], lids = [];
+  const f = { mood: 0.2, want: 0.2, open: 0, wantOpen: 0, blink: 0, lx: 0, ly: 0, wink: 0, lick: 0 }, eyes = [], brows = [], lids = [];
   const Y = o.eyeY ?? 0.06, X = o.eyeX ?? 0.36;
   for (const s of [-1, 1]) {
     const e = group(head, [s * X, Y, o.eyeZ ?? 0.86]); e.rotation.y = s * 0.36; e.rotation.x = -0.05;
@@ -64,13 +64,14 @@ function makeFace(head, o) {
     const k = 1 - Math.exp(-dt * 8); f.mood = lerp(f.mood, f.want, k); f.open = lerp(f.open, f.wantOpen, k);
     f.blink -= dt; if (f.blink < -0.13) f.blink = 1.5 + Math.random() * 3.5; const shut = f.blink < 0 ? 0.08 : 1;
     const joy = clamp((f.mood - 0.75) * 4);   // very happy eyes squeeze up
-    for (const { e, pupil } of eyes) { e.scale.y = lerp(e.scale.y, shut * (1 - joy * 0.25) * (1 + f.open * 0.12), 0.5); pupil.position.x = lerp(pupil.position.x, f.lx * 0.045, k); pupil.position.y = lerp(pupil.position.y, f.ly * 0.05, k); }
+    for (const { e, pupil } of eyes) { const wink = e === eyes[1].e ? 1 - f.wink * 0.92 : 1; e.scale.y = lerp(e.scale.y, Math.min(shut, wink) * (1 - joy * 0.25) * (1 + f.open * 0.12), 0.5); pupil.position.x = lerp(pupil.position.x, f.lx * 0.045, k); pupil.position.y = lerp(pupil.position.y, f.ly * 0.05, k); }
     for (const { b, s, y } of brows) { b.position.y = y + f.open * 0.05 + Math.max(0, f.mood) * 0.03; b.rotation.z = 1.57 - s * (f.mood < 0 ? -f.mood * 0.5 : 0.14); }
     for (let i = 0; i < N; i++) { const u = i / (N - 1) * 2 - 1, x = u * mw * (1 + Math.abs(f.mood) * 0.25), y = my + (u * u - 0.55) * 0.13 * f.mood; pts[i * 3] = x; pts[i * 3 + 1] = y; pts[i * 3 + 2] = surf(x, y) + 0.012; }
     BHS.sweep(geo.attributes.position.array, geo.attributes.normal.array, 0, pts, 0, N, () => 0.022, 6, 0, 0, 1); geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true;
     const op = Math.max(f.open, joy); hole.visible = tongue.visible = op > 0.08;
     hole.position.set(0, my - 0.06 * op, surf(0, my - 0.06) - 0.012); hole.scale.set(mw * 0.72 * op, 0.11 * op, 0.035);
     tongue.position.set(0, my - 0.11 * op, surf(0, my - 0.1) + 0.003); tongue.scale.set(mw * 0.4 * op, 0.05 * op, 0.03);
+    if (f.lick) { const w = Math.min(mw * 0.5, 0.11); tongue.position.set(0, my - 0.19 * op, surf(0, my - 0.12) + 0.05); tongue.scale.set(w, 0.15 * op, 0.04); }   // sticking it out
   };
   f.tick(0, 0); return f;
 }
