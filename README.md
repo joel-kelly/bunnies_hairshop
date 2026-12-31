@@ -23,6 +23,8 @@ No keyboard? Hold the sound button for a second and a half instead.
 
 Ponytail bobbles and Bun twister: pick a size, then tap hair to tie it up. Tap again to let it down.
 
+Hats and glasses: tap one to put it on, then use the buttons on the left to resize and turn it. Tap it again to take it off. Dragging anywhere turns the chair.
+
 Braid-o-matic: tap for a ponytail, hold to weave a braid, tap a braid to undo it.
 
 ## Running it

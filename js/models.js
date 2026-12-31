@@ -114,7 +114,8 @@ BHS.makeClient = function (sp) {
     if (sp === 'cat' || sp === 'mouse') for (const s of [-1, 1]) for (const k of [-1, 0, 1]) add(head, cyl(0.009, 0.004, 0.5, 5), 0x8d7f8c, [s * 0.58, -0.3 + k * 0.07, 0.86], null, [0, s * 0.5, 1.57 + s * k * 0.15]);
   }
   const face = makeFace(head, { browC: c.hair === 0xe8dcc4 || c.hair === 0xf0c35a ? 0x6b4a3a : c.hair, patch: c.patch, muzzle: muz, mouthY, mouthW, ...extra });
-  return { sp, info: c, root, body, cape: cw, head, face, ears, arms, legs };
+  const eyes = { x: extra.eyeX ?? 0.36, y: extra.eyeY ?? 0.06, z: extra.eyeZ ?? 0.86 };   // where glasses go
+  return { sp, eyes, info: c, root, body, cape: cw, head, face, ears, arms, legs };
 };
 let capeTex; function capeTexture() {
   if (capeTex) return capeTex; const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 512, 128);
@@ -164,6 +165,71 @@ function makeAccessory(type, c = 0xff5a8a) {
 }
 BHS.makeAccessory = makeAccessory;
 
+/* ---------- hats and glasses ----------
+   A hat's origin is the middle of its opening, and y is up. Sizes are in head radii.
+     r: how wide the opening is, which decides how far down the head it sits
+     brim: how far out it keeps hair from poking up through it
+     spin: the turn buttons send it round the head instead of tilting it */
+const WEAR = BHS.WEAR = {
+  party: { name: 'Party hat', slot: 'hat', color: 0xff4f9a, r: 0.42, brim: 0.46 },
+  tophat: { name: 'Top hat', slot: 'hat', color: 0x241c2c, r: 0.54, brim: 0.86 },
+  cap: { name: 'Cap', slot: 'hat', color: 0xe32636, r: 0.98, brim: 1.35, spin: true },
+  pirate: { name: 'Pirate hat', slot: 'hat', color: 0x241c2c, r: 0.68, brim: 0.95 },
+  sunhat: { name: 'Sun hat', slot: 'hat', color: 0xff7f1a, r: 0.62, brim: 1.28 },
+  round: { name: 'Round glasses', slot: 'glasses', color: 0x2f7fe8 },
+  hearts: { name: 'Heart glasses', slot: 'glasses', color: 0xff4f9a },
+  stars: { name: 'Star glasses', slot: 'glasses', color: 0xffd21f },
+  shades: { name: 'Sunglasses', slot: 'glasses', color: 0x241c2c }
+};
+const darker = (c, k = 0.7) => new T.Color(c).multiplyScalar(k).getHex();
+const HATS = {
+  party(g, c) {
+    add(g, cone(0.43, 1, 32), c, [0, 0.48, 0]); add(g, tor(0.42, 0.045), 0xfbf6ee, [0, 0, 0], null, [1.57, 0, 0]);
+    for (let i = 0; i < 14; i++) { const u = 0.14 + (i % 7) * 0.105, a = i * 2.4, r = 0.43 * (1 - u); add(g, SPH, i % 2 ? 0xffffff : 0xffd22e, [Math.cos(a) * r, u - 0.02, Math.sin(a) * r], 0.055 * (1.15 - u * 0.6)); }
+    for (let i = 0; i < 7; i++) { const a = i / 6 * 6.283; add(g, SPH, 0xffd22e, i === 6 ? [0, 1.08, 0] : [Math.cos(a) * 0.09, 0.99, Math.sin(a) * 0.09], 0.085); }
+  },
+  tophat(g, c) {
+    add(g, cyl(0.84, 0.84, 0.05, 40), c); add(g, tor(0.84, 0.045), c, [0, 0.01, 0], null, [1.57, 0, 0]);
+    add(g, cyl(0.62, 0.54, 0.82, 36), c, [0, 0.42, 0]); add(g, tor(0.595, 0.03), c, [0, 0.82, 0], null, [1.57, 0, 0]); add(g, cyl(0.567, 0.56, 0.17, 36), c === 0xe32636 ? 0xffd22e : 0xe32636, [0, 0.12, 0]);
+  },
+  cap(g, c) {
+    add(g, new T.SphereGeometry(1, 36, 14, 0, 6.2832, 0, 1.5708), c, [0, 0, 0], [0.99, 0.8, 0.99]); add(g, tor(0.98, 0.03), darker(c), [0, 0.01, 0], null, [1.57, 0, 0]);
+    for (let i = 0; i < 3; i++) add(g, tor(1, 0.012, 3.1416), darker(c), [0, 0, 0], [0.992, 0.805, 0.992], [0, i * 1.047, 0]);
+    add(g, SPH, darker(c), [0, 0.03, 1.1], [0.68, 0.05, 0.62], [0.04, 0, 0]); add(g, SPH, 0xffffff, [0, 0.8, 0], [0.09, 0.05, 0.09]);
+    add(g, puffy(starShape(0.2, 0.09), 0.04), 0xffffff, [0, 0.42, 0.87], null, [-0.55, 0, 0]);
+  },
+  pirate(g, c) {
+    add(g, new T.SphereGeometry(1, 32, 12, 0, 6.2832, 0, 1.5708), c, [0, 0, 0], [0.74, 0.66, 0.68]); add(g, tor(0.7, 0.04), c, [0, 0.01, 0], [1, 0.95, 1], [1.57, 0, 0]);
+    const flap = (k, z, col, h) => {   // a curved plate, bent round the head
+      const s = new T.Shape(); s.moveTo(-1.08 * k, 0.1); s.quadraticCurveTo(-0.72, 0.38, -0.5, 0.62 * h * k); s.quadraticCurveTo(0, 1.02 * h * k, 0.5, 0.62 * h * k); s.quadraticCurveTo(0.72, 0.38, 1.08 * k, 0.1); s.quadraticCurveTo(0, -0.22 * k, -1.08 * k, 0.1);
+      const q = new T.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false, curveSegments: 14 }), p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + z - 0.5 * p.getX(i) ** 2); q.computeVertexNormals(); return q;
+    };
+    for (const [ry, h] of [[0, 1], [3.1416, 0.85]]) { add(g, flap(1, 0.7, c, h), c, [0, 0, 0], null, [0, ry, 0]); add(g, flap(1.05, 0.67, 0, h), 0xffc02e, [0, 0, 0], null, [0, ry, 0]); }
+    const W = 0xfbf6ee, z = 0.76; for (const s of [-1, 1]) { add(g, cap(0.032, 0.42), W, [0, 0.29, z], null, [0, 0, s * 1.1]); add(g, SPH, 0x241c2c, [s * 0.062, 0.38, z + 0.085], [0.042, 0.05, 0.03]); }
+    add(g, SPH, W, [0, 0.38, z + 0.02], [0.155, 0.145, 0.08]); add(g, rbox(0.15, 0.11, 0.09, 0.03), W, [0, 0.25, z + 0.02]);
+  },
+  sunhat(g, c) {
+    const S = 0xf6d58a, pr = [[0.6, 0.02], [0.9, 0.0], [1.18, -0.07], [1.27, -0.09], [1.27, -0.05], [1.18, -0.02], [0.9, 0.05], [0.64, 0.08], [0.61, 0.32], [0.52, 0.48], [0.3, 0.56], [0, 0.57]].map(p => new T.Vector2(...p));
+    add(g, new T.LatheGeometry(pr, 44), new T.MeshStandardMaterial({ color: S, roughness: 0.9, side: T.DoubleSide })); for (const r of [0.8, 0.98, 1.14]) add(g, tor(r, 0.012), darker(S, 0.8), [0, r < 0.9 ? 0.065 : r < 1 ? 0.035 : -0.002, 0], null, [1.57, 0, 0]);
+    add(g, cyl(0.625, 0.65, 0.16, 40), c, [0, 0.15, 0]); const f = makeAccessory('flower', c === 0xfbf6ee ? 0xff4f9a : 0xfbf6ee); f.scale.setScalar(1.35); f.position.set(0.3, 0.2, 0.6); f.rotation.y = 0.46; g.add(f);
+  }
+};
+// Glasses: origin between the eyes, front facing +z. eyes: where this animal's eyes are.
+function makeGlasses(g, type, c, eyes) {
+  const frame = k => type === 'hearts' ? heartShape(0.31 * k) : type === 'stars' ? starShape(0.36 * k, 0.225 * k) : type === 'shades' ? (() => { const s = new T.Shape(), w = 0.29 * k, h = 0.2 * k; s.moveTo(-w, h); s.lineTo(w, h); s.quadraticCurveTo(w * 1.05, -h * 0.6, w * 0.45, -h * 1.15); s.quadraticCurveTo(-w * 0.2, -h * 1.35, -w * 0.75, -h * 0.7); s.quadraticCurveTo(-w, -h * 0.2, -w, h); return s; })() : new T.Shape().absarc(0, 0, 0.26 * k, 0, Math.PI * 2);
+  const lens = new T.MeshStandardMaterial(type === 'shades' ? { color: 0x1c1626, roughness: 0.12, transparent: true, opacity: 0.88 } : { color: type === 'round' ? 0xe4f5ff : c, roughness: 0.1, transparent: true, opacity: type === 'round' ? 0.18 : 0.3, depthWrite: false });
+  const M = { roughness: 0.3 }, X = eyes.x;
+  for (const s of [-1, 1]) {
+    const e = group(g, [s * X, 0, 0]); e.rotation.y = s * 0.2; e.scale.x = type === 'shades' ? s : 1;
+    const o = frame(1.13); o.holes.push(new T.Path(frame(0.86).getPoints(24))); const rim = new T.ExtrudeGeometry(o, { depth: 0.045, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 20 });
+    add(e, rim, c, [0, 0, 0], null, null, M); const l = add(e, new T.ShapeGeometry(frame(0.95), 20), lens, [0, 0, 0.02]); l.castShadow = false; l.material.side = T.DoubleSide;
+    if (type === 'shades') for (const k of [0, 1]) { const q = add(e, cap(0.014, 0.13 - k * 0.05), 0xffffff, [-0.13 + k * 0.06, 0.05, 0.035], null, [0, 0, -0.6]); q.castShadow = false; }
+    const arm = new T.CatmullRomCurve3([[X + 0.26, 0.06, -0.03], [X + 0.4, 0.07, -0.16], [0.99, 0.08, -0.5], [1.05, 0.07, -0.95], [1.03, -0.06, -1.1]].map(p => new T.Vector3(s * p[0], p[1], p[2]))); add(g, new T.TubeGeometry(arm, 24, 0.028, 8), c, [0, 0, 0], null, null, M);
+  }
+  add(g, new T.TubeGeometry(new T.CatmullRomCurve3([[-X + 0.24, 0.05, 0.05], [0, 0.11, 0.09], [X - 0.24, 0.05, 0.05]].map(p => new T.Vector3(...p))), 12, 0.03, 8), c, [0, 0, 0], null, null, M);
+}
+BHS.makeWear = (type, c = WEAR[type].color, eyes = { x: 0.36 }) => { const g = new T.Group(); if (HATS[type]) HATS[type](g, c); else makeGlasses(g, type, c, eyes); return g; };
+
 /* ---------- tools: working end at the origin, handle hanging down -y ---------- */
 const RB = [0xe8364f, 0xff8a1f, 0xffd22e, 0x4cb84f, 0x3b8de0, 0x8a4fd0];
 const TOOLS3D = {
@@ -179,6 +245,7 @@ const TOOLS3D = {
   ties(g) { add(g, cap(0.07, 0.4), 0x3b8de0, [0, -0.72, 0]); add(g, tor(0.2, 0.075), 0xff5a8a, [0, -0.2, 0], null, [1.2, 0, 0]); for (const s of [-1, 1]) add(g, SPH, 0xffd22e, [s * 0.09, -0.3, 0.24], 0.09, null, { roughness: 0.2 }); for (let i = 0; i < 5; i++) add(g, SPH, i % 2 ? 0xb8703a : 0xd08a4a, [(i - 2) * 0.08, 0.08 - Math.abs(i - 2) * 0.03, 0], [0.065, 0.3, 0.07], [0, 0, (2 - i) * 0.22]); g.userData.paw = [0, -0.75, 0]; },
   bun(g) { add(g, cap(0.07, 0.4), 0x8a4fd0, [0, -0.72, 0]); add(g, SPH, 0xffc94d, [0, -0.06, 0], [0.3, 0.27, 0.28]); [[0.23, 0.05], [0.14, 0.055], [0.05, 0.05]].forEach(([r, t], i) => add(g, tor(r, t), i % 2 ? 0xffdf8a : 0xf2ab2e, [0, -0.04, 0.17 + i * 0.05], null, [0, 0, i])); add(g, tor(0.2, 0.06), 0xff5a8a, [0, -0.32, 0], null, [1.57, 0, 0]); for (const s of [-1, 1]) { add(g, cyl(0.02, 0.02, 0.85, 8), 0x3b8de0, [0, 0, -0.05], null, [0, 0, s * 0.75]); add(g, SPH, 0xff5a8a, [s * 0.3, 0.32, -0.05], 0.06); } g.userData.paw = [0, -0.75, 0]; },
   clips(g) { const b = makeAccessory('bow', 0xff5a8a); b.scale.setScalar(1.6); g.add(b); g.userData.paw = [0, -0.3, -0.05]; g.userData.swap = (type, c) => { while (g.children.length) g.remove(g.children[0]); const m = makeAccessory(type, c); m.scale.setScalar(1.15); g.add(m); g.userData.tick = m.userData.tick; }; },
+  dress(g) { const h = BHS.makeWear('tophat', 0x8a45d6), s = BHS.makeWear('hearts'); h.scale.setScalar(0.42); h.position.y = 0.02; h.rotation.z = -0.15; s.scale.setScalar(0.5); s.position.set(0, -0.28, 0.12); g.add(h, s); g.userData.paw = [0, -0.45, -0.1]; },
   gel(g) { add(g, cyl(0.24, 0.2, 0.5, 24), 0x5cc43f, [0, -0.55, 0]); add(g, cyl(0.26, 0.26, 0.12, 24), 0x2f6f2a, [0, -0.25, 0]); for (let i = 0; i < 5; i++) add(g, cone(0.055, 0.32, 10), 0xb6f06a, [-0.16 + i * 0.08, -0.06 + (i === 2 ? 0.06 : i % 2 ? 0.03 : 0), 0], null, [0, 0, (2 - i) * 0.2], { roughness: 0.2 }); },
   tonic(g) { add(g, SPH, 0xff7a1a, [0, -0.62, 0], 0.29, null, { roughness: 0.15 }); add(g, cyl(0.09, 0.11, 0.3), 0xff9a4a, [0, -0.28, 0], null, null, { roughness: 0.15 }); add(g, cyl(0.12, 0.1, 0.1), 0xb07a45, [0, -0.1, 0]); for (const k of [-1, 0, 1]) add(g, SPH, 0x4fb04a, [k * 0.07, 0.08, 0], [0.04, 0.16, 0.04], [0, 0, -k * 0.5]); add(g, SPH, 0xffffff, [0, -0.62, 0.24], [0.15, 0.13, 0.07]); },
   glitter(g) { add(g, cap(0.05, 0.6), 0xffffff, [0, -0.7, 0]); add(g, puffy(starShape(0.32, 0.15), 0.12), 0xffc02e, [0, -0.1, 0], null, null, { roughness: 0.2, metalness: 0.2 }); for (const [x, y, c] of [[-0.34, 0.12, 0xff7ac0], [0.32, 0.14, 0x6ad0ff], [-0.28, -0.36, 0xb58aff], [0.3, -0.38, 0x8af0a8]]) add(g, new T.OctahedronGeometry(0.07), c, [x, y, 0.02]); g.userData.paw = [0, -0.75, 0]; },
