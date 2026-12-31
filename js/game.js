@@ -193,6 +193,11 @@ function useTool(dt, first) {
       ptr.braid = loose.length ? h.addBraid(x / l, y / l, z / l, [0.45, 0.8, 1.35][G.size], 0, pickOne([0xff5a8a, 0xff7a1a, 0x3b8de0, 0x8a4fd0, 0x4cb84f])) : null; if (ptr.braid) sound.pop(); else say('That hair is too short to braid.', 1.8);
     } else if (ptr.braid && ptr.held > 0.25 && ptr.braid.woven < 0.84) { const b = ptr.braid, w = b.woven; b.woven = Math.min(0.84, w + dt * (0.5 + ptr.drag.length() * 6)); if (Math.floor(w * 11) !== Math.floor(b.woven * 11)) sound.weave(Math.floor(b.woven * 11)); h.awake = 1; }
   }
+  if ((id === 'ties' || id === 'bun') && first) {
+    const old = pk.near && pk.near.b; if (old) { h.dropBraid(old); sound.click(); return null; }
+    let x = 0, y = 0, z = 0; for (const [i] of loose) { x += h.n[i * 3]; y += h.n[i * 3 + 1]; z += h.n[i * 3 + 2]; } const l = Math.hypot(x, y, z) || 1;
+    if (loose.length && h.addBraid(x / l, y / l, z / l, [0.45, 0.8, 1.35][G.size], 0, pickOne([0xff5a8a, 0xff7a1a, 0x3b8de0, 0x8a4fd0, 0x4cb84f]), id === 'bun')) sound.pop(); else say(id === 'bun' ? 'That hair is too short for a bun.' : 'That hair is too short for a ponytail.', 1.8);
+  }
   return wind && { ...sweepHair(), r: wind.r, dx: wind.d.x, dy: wind.d.y, dz: wind.d.z, pull: wind.pull || 0, t: clock };
 }
 
@@ -246,10 +251,10 @@ function newClient(species) {
 }
 function removeClient() { const c = G.client; if (!c) return; c.hair.dispose(); c.root.removeFromParent(); G.client = null; }
 function chooseRequest() {
-  const have = r => r.need.every(n => save.owned.includes(n)), pool = [];
+  const have = r => r.need.every(n => owned().includes(n)), pool = [];
   for (const r of BHS.REQUESTS) if (have(r) && !G.recent.includes(r.id)) for (let i = 0; i < 2 + r.need.length * 2; i++) pool.push(r);
   for (const p of BHS.PICTURES) if (have(p) && !G.recent.includes(p.id)) for (let i = 0; i < 2 + p.need.length; i++) pool.push({ ...p, pic: p });
-  const r = G.force ? pool.find(r => r.id === G.force) || BHS.REQUESTS.find(r => r.id === G.force) : save.served === 0 ? BHS.REQUESTS.find(r => r.id === 'fringe') : pickOne(pool); G.recent = [...G.recent, r.id].slice(-5); return r;
+  const r = G.force ? pool.find(r => r.id === G.force) || BHS.REQUESTS.find(r => r.id === G.force) : G.mode === 'shop' && save.served === 0 ? BHS.REQUESTS.find(r => r.id === 'fringe') : pickOne(pool); G.recent = [...G.recent, r.id].slice(-5); return r;
 }
 async function hop(root, to, dur, hops, high = 0.7) { const from = root.position.clone(); let last = 0; const dir = Math.atan2(to.x - from.x, to.z - from.z); await tween(dur, u => { root.position.lerpVectors(from, to, u); root.position.y += Math.abs(Math.sin(u * Math.PI * hops)) * high; if (Math.abs(to.x - from.x) > 0.3) root.rotation.y = dir; const n = Math.floor(u * hops); if (n > last) { last = n; sound.hop(); } }); }
 const freeStarts = ['shaggy', 'long', 'medium', 'curly', 'long'];
@@ -259,11 +264,11 @@ function serve() {
   clippings.a.forEach(q => { q.life = q.age + 0.3 + Math.random() * 0.5; });
   G.phase = 'arrive'; drawTray(); cash();
   flow(async () => {
-    const c = G.client = newClient(), h = c.hair, free = G.mode === 'free', r = free ? null : chooseRequest(); G.req = r;
-    BHS.applyStart(h, free ? pickOne(freeStarts) : r.start, c.info.hair);
+    const c = G.client = newClient(), h = c.hair, free = G.mode === 'free', r = free && !G.force && Math.random() > BHS.FREE_ASKS ? null : chooseRequest(); G.req = r;
+    BHS.applyStart(h, r ? r.start : pickOne(freeStarts), c.info.hair);
     scene.add(c.root); c.root.position.set(-10, 0.6, 3.4); c.root.updateMatrixWorld(true); h.settle(c.head.matrixWorld);
     let text, img = null;
-    if (free) { text = pickOne(BHS.FREE); G.goals = []; }
+    if (!r) { text = pickOne(BHS.FREE); G.goals = []; }
     else if (r.pic) { const before = h.save(); r.f(h); h.touchAll(); c.face.want = c.face.mood = 0.8; img = portrait(c).toDataURL('image/jpeg', 0.9); const target = h.save(); h.load(before); h.settle(c.head.matrixWorld); G.goals = BHS.pictureGoals(r, before, target); text = 'Can you make me look like this picture?'; c.face.want = c.face.mood = 0.2; }
     else { text = r.say; G.goals = r.goals; }
     sound.bell(); await hop(c.root, V(-1.4, 0.6, 2.9), 1.9, 4);
@@ -281,7 +286,8 @@ function reveal() {
     const c = G.client, h = c.hair, free = G.mode === 'free';
     Object.assign(chair, { wantRot: Math.round(chair.rot / 6.283) * 6.283 - 0.12, wantTilt: 0, wantH: 0 }); say('Ta-da! How do you like it?', 2.2); sound.babble('Tada how do you like it', 1.5);
     handMirror.visible = true; tween(0.6, u => { G.mir = u; }); await wait(0.7); c.face.wantOpen = 0.5; c.face.want = 0; c.look = 1; sound.drum(); await wait(1.5);
-    let res; if (free) { const n = BHS.effects(h).length; res = { stars: n > 1 ? 5 : n ? 4 : 3, line: n > 2 ? 'WOW! I am a work of art!' : n ? 'Ooh, fancy! I love it.' : 'I look just the same. Very relaxing, though!' }; } else res = BHS.judge(h, G.goals);
+    let res; if (!G.req) { const n = BHS.effects(h).length; res = { stars: n > 1 ? 5 : n ? 4 : 3, line: n > 2 ? 'WOW! I am a work of art!' : n ? 'Ooh, fancy! I love it.' : 'I look just the same. Very relaxing, though!' }; } else res = BHS.judge(h, G.goals);
+    if (free && G.req && res.stars < 3 && BHS.effects(h).length) res = { stars: 4, line: pickOne(BHS.FREE_OWN) }; else if (free && res.stars < 3) res = { ...res, stars: 3 };
     G.last = res; const s = res.stars; c.face.wantOpen = s > 3 ? 1 : 0; c.face.want = [0, -1, -0.65, 0.3, 0.85, 1][s]; say(res.line, 3.2); sound.babble(res.line, c.info.pitch); await wait(0.15);
     if (s >= 4) { sound.happy(); bunny.cheer = 2.4; if (!calm) { tween(1.9, u => { c.bounce = Math.abs(Math.sin(u * 15)) * 0.28 * (1 - u); }); for (let i = 0; i < 130; i++) confetti.add({ p: V((Math.random() - .5) * 7, 7.5 + Math.random() * 3, Math.random() * 3), v: V((Math.random() - .5) * 2, -1, 0), g: 2.5, drag: 1.1, spin: 7, floor: true, life: 5, s: [1, 1, 1], c: new T.Color().setHSL(Math.random(), 1, 0.5) }); } for (let i = 0; i < 9; i++) hearts.add({ p: V((Math.random() - .5) * 2.6, 3.4 + Math.random(), 1.1), v: V((Math.random() - .5) * .6, 0.9 + Math.random() * .6, 0), life: 2.2, pop: true, s: [1, 1, 1], rx: 0, rz: (Math.random() - .5) * .6, c: new T.Color(0xff4f7a) }); }
     else if (s === 3) sound.meh(); else { sound.sad(); c.crying = true; }

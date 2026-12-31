@@ -3,7 +3,7 @@
 A 3D hairdressing game for the browser. You are a bunny with a pair of scissors; your clients are animals with a lot of hair.
 
 - **Open the shop**: clients ask for a haircut (or show you a picture to copy), rate it in carrots, and tip. Tips buy new tools.
-- **Free cut**: every tool, no rules.
+- **Free cut**: every tool, no money. Clients still ask for things, but nobody leaves upset if you do your own idea instead.
 
 ## Controls
 
@@ -21,11 +21,15 @@ No keyboard? Hold the sound button for a second and a half instead.
 
 **Speed:** the game times its own frames and picks one of five quality steps (`LEVELS` in `js/game.js`), remembering the choice in that browser. Dev mode shows the frame rate and lets you fix a step by hand.
 
+Ponytail bobbles and Bun twister: pick a size, then tap hair to tie it up. Tap again to let it down.
+
 Braid-o-matic: tap for a ponytail, hold to weave a braid, tap a braid to undo it.
 
 ## Running it
 
 There is no build step. Serve the folder and open it: `python3 -m http.server`. Three.js (r160) and the fonts are in `vendor/`, so the game works offline.
+
+Planned features and notes for whoever builds them: `HANDOFF.md`.
 
 ## Code
 
